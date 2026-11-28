@@ -90,7 +90,7 @@ function buildGapSlots(options = {}) {
   const inbound = Number(options.travelToCustomerMinutes ?? 0);
   const outbound = Number(options.travelToNextMinutes ?? 0);
 
-  if (opening == null || closing == null || closing &lt;= opening) {
+  if (opening == null || closing == null || !(closing > opening)) {
     throw new Error('Invalid technician operating hours.');
   }
   if (!Number.isInteger(interval) || !inRange(interval, 5, 120)) {
@@ -102,7 +102,8 @@ function buildGapSlots(options = {}) {
   if (!Number.isInteger(service) || !inRange(service, 15, 480)) {
     throw new Error('Service duration must be between 15 and 480 minutes.');
   }
-  if (!Number.isFinite(inbound) || inbound &lt; 0 || !Number.isFinite(outbound) || outbound &lt; 0) {
+  if (!inRange(inbound, 0, Number.MAX_SAFE_INTEGER) ||
+      !inRange(outbound, 0, Number.MAX_SAFE_INTEGER)) {
     throw new Error('Invalid route estimate.');
   }
 
