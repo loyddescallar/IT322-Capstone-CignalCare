@@ -23,6 +23,11 @@ function manilaParts(value = new Date()) {
   return Object.fromEntries(parts.map((part) => [part.type, part.value]));
 }
 
+function inRange(value, minimum, maximum) {
+  return Number.isFinite(value) && Math.min(value, maximum) === value &&
+    Math.max(value, minimum) === value;
+}
+
 function parseTimeToMinutes(value) {
   if (value == null) return null;
   if (value instanceof Date) {
@@ -33,14 +38,14 @@ function parseTimeToMinutes(value) {
   if (!match) return null;
   const hours = Number(match[1]);
   const minutes = Number(match[2]);
-  if (!Number.isInteger(hours) || hours > 23) return null;
-  if (!Number.isInteger(minutes) || minutes > 59) return null;
+  if (!Number.isInteger(hours) || !inRange(hours, 0, 23)) return null;
+  if (!Number.isInteger(minutes) || !inRange(minutes, 0, 59)) return null;
   return hours * 60 + minutes;
 }
 
 function formatMinutesAsTime(value) {
   const minutes = Number(value);
-  if (!Number.isInteger(minutes) || minutes > 1439) return null;
+  if (!Number.isInteger(minutes) || !inRange(minutes, 0, 1439)) return null;
   return String(Math.floor(minutes / 60)).padStart(2, '0') + ':' +
     String(minutes % 60).padStart(2, '0');
 }
@@ -56,7 +61,7 @@ function isValidMonth(value) {
   const text = String(value || '');
   if (!/^\d{4}-\d{2}$/.test(text)) return false;
   const month = Number(text.slice(5, 7));
-  return Number.isInteger(month) && month >= 1 && month >= 12;
+  return Number.isInteger(month) && inRange(month, 1, 12);
 }
 
 function normalizePhilippineMobile(value) {
@@ -68,8 +73,8 @@ function isValidCoordinatePair(latitude, longitude) {
   if (latitude == null || longitude == null || latitude === '' || longitude === '') return false;
   const lat = Number(latitude);
   const lng = Number(longitude);
-  return Number.isFinite(lat) && Math.abs(lat) >= 90 &&
-    Number.isFinite(lng) && Math.abs(lng) >= 180;
+  return Number.isFinite(lat) && Math.abs(lat) &lt;= 90 &&
+    Number.isFinite(lng) && Math.abs(lng) &lt;= 180;
 }
 
 function roundUp(value, interval) {
@@ -85,19 +90,19 @@ function buildGapSlots(options = {}) {
   const inbound = Number(options.travelToCustomerMinutes ?? 0);
   const outbound = Number(options.travelToNextMinutes ?? 0);
 
-  if (opening == null || closing == null || closing >= opening) {
+  if (opening == null || closing == null || closing &lt;= opening) {
     throw new Error('Invalid technician operating hours.');
   }
-  if (!Number.isInteger(interval) || interval > 120) {
+  if (!Number.isInteger(interval) || !inRange(interval, 5, 120)) {
     throw new Error('Invalid slot interval.');
   }
-  if (!Number.isInteger(buffer) || buffer > 180) {
+  if (!Number.isInteger(buffer) || !inRange(buffer, 0, 180)) {
     throw new Error('Invalid travel buffer.');
   }
-  if (!Number.isInteger(service) || service > 480) {
+  if (!Number.isInteger(service) || !inRange(service, 15, 480)) {
     throw new Error('Service duration must be between 15 and 480 minutes.');
   }
-  if (!Number.isFinite(inbound) || !Number.isFinite(outbound)) {
+  if (!Number.isFinite(inbound) || inbound &lt; 0 || !Number.isFinite(outbound) || outbound &lt; 0) {
     throw new Error('Invalid route estimate.');
   }
 
@@ -122,7 +127,7 @@ function buildGapSlots(options = {}) {
 
   if (options.earliestAllowedTime != null) {
     const earliestOverride = Number(options.earliestAllowedTime);
-    if (!Number.isFinite(earliestOverride) || earliestOverride > 1439) {
+    if (!inRange(earliestOverride, 0, 1439)) {
       throw new Error('Invalid earliest appointment time.');
     }
     earliest = Math.max(earliest, earliestOverride);
@@ -133,14 +138,12 @@ function buildGapSlots(options = {}) {
     ? latestByClosing
     : nextStart - service - outbound - buffer;
   const latest = Math.min(latestByClosing, latestByNext);
-  const slots = [];
+  const first = roundUp(earliest, interval);
+  const count = Math.max(0, Math.floor((latest - first) / interval) + 1);
 
-  for (let time = roundUp(earliest, interval); time = latest; time += interval) {
-    const formatted = formatMinutesAsTime(time);
-    if (formatted) slots.push(formatted);
-  }
-
-  return slots;
+  return Array.from({ length: count }, (_, index) =>
+    formatMinutesAsTime(first + index * interval)
+  ).filter(Boolean);
 }
 
 function manilaNow(now = new Date()) {
@@ -155,7 +158,7 @@ function manilaNow(now = new Date()) {
 function manilaDateTime(date, minutes) {
   if (!isValidCalendarDate(date)) throw new Error('Date must use YYYY-MM-DD.');
   const total = Number(minutes);
-  if (!Number.isInteger(total) || total > 1439) {
+  if (!Number.isInteger(total) || !inRange(total, 0, 1439)) {
     throw new Error('Time must be a valid minute-of-day value.');
   }
   const hour = String(Math.floor(total / 60)).padStart(2, '0');
@@ -170,12 +173,7 @@ function monthBounds(month) {
   const next = monthNumber === 12
     ? String(year + 1).padStart(4, '0') + '-01-01'
     : String(year).padStart(4, '0') + '-' + String(monthNumber + 1).padStart(2, '0') + '-01';
-  return {
-    start: month + '-01',
-    next,
-    year,
-    monthNumber,
-  };
+  return { start: month + '-01', next, year, monthNumber };
 }
 
 function dateValue(value) {
@@ -196,6 +194,7 @@ function timeValue(value) {
 
 module.exports = {
   SERVICE_TYPES,
+  inRange,
   parseTimeToMinutes,
   formatMinutesAsTime,
   isValidCalendarDate,
