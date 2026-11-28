@@ -34,6 +34,7 @@ const TABS = [
   ['service', 'Technician / Service'],
 ];
 const COLORS = ['#dc2626', '#f97316', '#f59e0b', '#2563eb', '#16a34a', '#7c3aed'];
+const displaySalesChannel = (channel) => channel === 'POS' ? 'Admin-Processed Prepaid Loads' : channel;
 
 const peso = (value) =>
   `₱${Number(value || 0).toLocaleString('en-PH', {
@@ -150,7 +151,7 @@ export default function AdminAnalytics() {
       ['Gross Profit (PHP)', k.grossProfit || 0],
       ['Completed Transactions (All)', k.totalTransactions || 0],
       ['Completed Service Payments', k.serviceTransactions || 0],
-      ['POS Transactions', k.posTransactions || 0],
+      ['Admin-Processed Prepaid Loads', k.posTransactions || 0],
       ['Online PayMongo Transactions', k.onlineTransactions || 0],
       ['Active Subscribers', k.activeSubscribers || 0],
       ['Support Tickets', k.totalTickets || 0],
@@ -160,7 +161,7 @@ export default function AdminAnalytics() {
       [],
       ['SALES CHANNELS'],
       ['Channel', 'Transactions', 'Sales (PHP)'],
-      ...(data?.salesByChannel || []).map((item) => [item.channel, item.count, item.revenue]),
+      ...(data?.salesByChannel || []).map((item) => [displaySalesChannel(item.channel), item.count, item.revenue]),
       [],
       ['TOP ISSUES'],
       ['Issue', 'Reports'],
@@ -369,7 +370,7 @@ export default function AdminAnalytics() {
             <Metric icon={Store} label="Collected Sales" value={peso(k.totalRevenue)} sub="Prepaid loads + service payments" tone="red" />
             <Metric icon={Store} label="Prepaid Revenue" value={peso(k.prepaidRevenue)} sub={`${k.prepaidTransactions || 0} prepaid loads`} tone="blue" />
             <Metric icon={Wrench} label="Service Revenue" value={peso(k.serviceRevenue)} sub={`${k.serviceTransactions || 0} service payments (revenue, not profit)`} tone="green" />
-            <Metric icon={ChartNoAxesCombined} label="Transactions" value={k.totalTransactions || 0} sub={`${k.posTransactions || 0} POS · ${k.onlineTransactions || 0} online · ${k.serviceTransactions || 0} service`} tone="blue" />
+            <Metric icon={ChartNoAxesCombined} label="Transactions" value={k.totalTransactions || 0} sub={`${k.posTransactions || 0} admin-processed loads · ${k.onlineTransactions || 0} online · ${k.serviceTransactions || 0} service`} tone="blue" />
             <Metric icon={MapPin} label="Locations" value={(data?.salesByLocation || []).length} sub="Locations with completed prepaid or service sales" tone="green" />
             <Metric icon={Store} label="Gross Profit" value={peso(k.grossProfit)} sub="₱40 per completed load" tone="amber" />
           </div>
@@ -390,17 +391,17 @@ export default function AdminAnalytics() {
             <Section title="Revenue by Location" subtitle="Compare completed prepaid and collected service revenue by subscriber location.">
               <HorizontalBars items={data?.salesByLocation || []} labelKey="location" valueKey="revenue" format={peso} />
             </Section>
-            <Section title="Sales Channel Mix" subtitle="Completed prepaid POS/PayMongo and manually collected service payments.">
+            <Section title="Sales Channel Mix" subtitle="Completed admin-processed and PayMongo prepaid loads plus collected service payments.">
               <div className="space-y-3">
                 {(data?.salesByChannel || []).map((row) => (
                   <div key={row.channel} className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-                    <div className="flex items-center justify-between gap-3 text-xs"><span className="font-bold text-slate-700">{row.channel}</span><span className="font-bold text-slate-900">{peso(row.revenue)}</span></div>
+                    <div className="flex items-center justify-between gap-3 text-xs"><span className="font-bold text-slate-700">{displaySalesChannel(row.channel)}</span><span className="font-bold text-slate-900">{peso(row.revenue)}</span></div>
                     <p className="mt-1 text-[11px] text-slate-500">{row.count} completed transaction{row.count === 1 ? '' : 's'}</p>
                   </div>
                 ))}
               </div>
             </Section>
-            <Section title="Top-Selling Plans / Products" subtitle="Ranked by revenue from completed POS and PayMongo prepaid transactions." className="xl:col-span-2">
+            <Section title="Top-Selling Plans / Products" subtitle="Ranked by revenue from completed admin-processed and PayMongo prepaid loads." className="xl:col-span-2">
               <div className="grid gap-3 lg:grid-cols-2">
                 <HorizontalBars items={data?.salesByPlan || []} valueKey="revenue" format={peso} />
                 <div className="overflow-x-auto rounded-xl border border-slate-100">

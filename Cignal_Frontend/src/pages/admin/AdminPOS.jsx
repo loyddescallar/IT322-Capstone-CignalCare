@@ -56,7 +56,7 @@ export default function AdminPOS() {
         setHistory(historyResponse.data?.transactions || []);
       } catch (requestError) {
         console.error('LOAD POS DATA ERROR:', requestError);
-        if (active) setError('Unable to load POS data. Refresh the page before processing a load.');
+        if (active) setError('Unable to load prepaid load transaction data. Refresh the page before processing a load.');
       } finally {
         if (active) setLoading(false);
       }
@@ -151,7 +151,7 @@ export default function AdminPOS() {
     try { previous ||= JSON.parse(sessionStorage.getItem(PENDING_POS_KEY) || 'null'); }
     catch { previous = null; }
     if (previous && previous.signature !== signature) {
-      setError('A previous POS request has an uncertain result. Verify it in Transactions and clear it before processing different details.');
+      setError('A previous prepaid load request has an uncertain result. Verify it in Transactions and clear it before processing different details.');
       return;
     }
     const attempt = previous || { signature, key: window.crypto.randomUUID() };
@@ -173,7 +173,7 @@ export default function AdminPOS() {
         loadAmount: plan.amount,
         paymentMethod: payMethod,
         equipmentCheckConfirmed: equipmentConfirmed,
-        description: `POS Load — ${plan.plan_name} via ${payMethod}${referenceNote}`,
+        description: `Prepaid Load — ${plan.plan_name} via ${payMethod}${referenceNote}`,
       }, { headers: { 'Idempotency-Key': attempt.key } });
 
       sessionStorage.removeItem(PENDING_POS_KEY);
@@ -225,14 +225,14 @@ export default function AdminPOS() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-bold text-gray-800">POS / Prepaid</h1>
+        <h1 className="text-lg font-bold text-gray-800">Prepaid Load Transaction Management</h1>
         <p className="mt-0.5 text-xs text-gray-500">Process verified prepaid load transactions for subscribers.</p>
       </div>
 
       <SalesDateFilter period={period} setPeriod={setPeriod} from={fromDate} setFrom={setFromDate} to={toDate} setTo={setToDate} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {[
-          { label: 'POS + Service Collections', value: loading ? '...' : `₱${(summary.sales + Number(serviceSummary.revenue || 0)).toLocaleString()}`, color: 'text-gray-800' },
+          { label: 'Prepaid + Service Collections', value: loading ? '...' : `₱${(summary.sales + Number(serviceSummary.revenue || 0)).toLocaleString()}`, color: 'text-gray-800' },
           { label: 'Service Revenue', value: loading ? '...' : `₱${Number(serviceSummary.revenue || 0).toLocaleString()}`, color: 'text-purple-700' },
           { label: 'Gross Profit', value: loading ? '...' : `₱${summary.grossProfit.toLocaleString()}`, color: 'text-green-600' },
           { label: 'Transactions', value: loading ? '...' : summary.transactions + Number(serviceSummary.transactions || 0), color: 'text-blue-600' },
@@ -409,7 +409,7 @@ export default function AdminPOS() {
                       className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#cc0000]"
                     />
                   </div>
-                  <p className="text-xs leading-5 text-slate-500">This POS screen does not validate external wallet/bank payments automatically. Process the load only after staff verifies that payment was actually received.</p>
+                  <p className="text-xs leading-5 text-slate-500">This prepaid load transaction screen does not validate external wallet/bank payments automatically. Process the load only after staff verifies that payment was actually received.</p>
                 </div>
               )}
             </div>
@@ -443,7 +443,7 @@ export default function AdminPOS() {
         <div className="rounded-xl border border-gray-100 bg-white shadow-sm">
           <div className="border-b border-gray-100 px-4 py-3">
             <h2 className="text-sm font-semibold text-gray-700">Recent Transactions — Today Only</h2>
-            <p className="mt-1 text-xs text-gray-400">{todayLoads.length} completed POS load(s) today in Manila time. Older records remain in sales history.</p>
+            <p className="mt-1 text-xs text-gray-400">{todayLoads.length} completed prepaid load(s) today in Manila time. Older records remain in sales history.</p>
           </div>
           <div className="max-h-[460px] divide-y divide-gray-50 overflow-y-auto">
             {loading ? (
@@ -454,7 +454,7 @@ export default function AdminPOS() {
               <div key={item.id || index} className="flex items-start justify-between gap-3 px-4 py-3 hover:bg-gray-50">
                 <div>
                   <p className="text-xs font-semibold text-gray-800">{item.account_number}</p>
-                  <p className="mt-0.5 text-xs text-gray-400">{item.plan_name || 'POS Prepaid Load'} · {item.payment_method}</p>
+                  <p className="mt-0.5 text-xs text-gray-400">{item.plan_name || 'Prepaid Load'} · {item.payment_method}</p>
                   <p className="mt-0.5 text-xs text-gray-400">{new Date(transactionDate(item)).toLocaleDateString('en-PH', { timeZone: MANILA_TIME_ZONE })}</p>
                 </div>
                 <p className="text-sm font-bold text-[#cc0000]">₱{Number(item.amount || 0).toLocaleString()}</p>
@@ -466,8 +466,8 @@ export default function AdminPOS() {
       <ServicePaymentTerminal customers={customers} onPaymentRecorded={() => setServiceRefreshKey(key => key + 1)} />
       <section className="rounded-xl border border-gray-100 bg-white shadow-sm">
         <div className="border-b border-gray-100 px-4 py-3">
-          <h2 className="text-sm font-semibold text-gray-700">POS Sales History — {period}</h2>
-          <p className="mt-1 text-xs text-gray-500">Completed POS sales within the selected date range ({displayedHistory.length} records).</p>
+          <h2 className="text-sm font-semibold text-gray-700">Prepaid Load Transaction History — {period}</h2>
+          <p className="mt-1 text-xs text-gray-500">Completed prepaid load transactions within the selected date range ({displayedHistory.length} records).</p>
         </div>
         <div className="max-h-80 overflow-auto">
           <table className="w-full min-w-[650px] text-left text-xs">
@@ -478,7 +478,7 @@ export default function AdminPOS() {
               <td className="px-4 py-2">{item.plan_name || 'Prepaid Load'}</td>
               <td className="px-4 py-2">{item.payment_method}</td>
               <td className="px-4 py-2 font-semibold">₱{Number(item.amount || 0).toLocaleString()}</td>
-            </tr>)}{!loading && !displayedHistory.length && <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400">No completed POS sales found for this period.</td></tr>}</tbody>
+            </tr>)}{!loading && !displayedHistory.length && <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400">No completed prepaid load transactions found for this period.</td></tr>}</tbody>
           </table>
         </div>
       </section>

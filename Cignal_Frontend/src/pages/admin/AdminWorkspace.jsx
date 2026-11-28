@@ -92,7 +92,7 @@ const navGroups = [
       },
       {
         icon: Store,
-        label: 'POS / Prepaid',
+        label: 'Prepaid Load Management',
         path: '/admin/pos',
         key: 'pos',
       },
