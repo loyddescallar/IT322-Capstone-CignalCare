@@ -5,6 +5,7 @@ const {
   getAvailability,
   getScheduleSettings,
   updateScheduleSettings,
+  getSubscriberMonthAvailability,
   getScheduleCalendar,
   addBlockedDate,
   removeBlockedDate,
@@ -89,6 +90,14 @@ async function getCalendar(req, res) {
   }
 }
 
+async function getSubscriberCalendar(req, res) {
+  try {
+    return res.json(await getSubscriberMonthAvailability(req.query.month, req.query.service_type));
+  } catch (error) {
+    return sendSchedulingError(res, error);
+  }
+}
+
 async function createBlockedDate(req, res) {
   try {
     const block = await addBlockedDate(req.body?.date, req.body?.reason, req.user.id);
@@ -142,6 +151,7 @@ module.exports = {
   getSettings,
   saveSettings,
   getCalendar,
+  getSubscriberCalendar,
   createBlockedDate,
   deleteBlockedDate,
   scheduleTechnicianRequest,

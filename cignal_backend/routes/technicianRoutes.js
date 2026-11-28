@@ -11,6 +11,7 @@ const { authRequired, requireRole } = require('../middleware/auth');
 const { createAbuseRateLimit } = require('../middleware/abuseRateLimit');
 
 router.get('/availability', authRequired, schedulingController.getTechnicianAvailability);
+router.get('/schedule/subscriber-calendar', authRequired, schedulingController.getSubscriberCalendar);
 router.get('/schedule/settings', authRequired, requireRole('admin'), schedulingController.getSettings);
 router.put('/schedule/settings', authRequired, requireRole('admin'), schedulingController.saveSettings);
 router.get('/schedule/calendar', authRequired, requireRole('admin'), schedulingController.getCalendar);

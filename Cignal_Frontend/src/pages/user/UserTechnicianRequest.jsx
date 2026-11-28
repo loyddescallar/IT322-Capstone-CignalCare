@@ -4,6 +4,7 @@ import { CalendarClock, CheckCircle2, Info, MapPin, PhoneCall, ShieldCheck, Uplo
 import UserPageShell from '../../components/UserPageShell';
 import axiosClient from '../../api/axiosClient';
 import LocationPinPicker from '../../components/LocationPinPicker';
+import SubscriberAvailabilityCalendar from '../../components/SubscriberAvailabilityCalendar';
 
 const MAX_ATTACHMENT_MB = 5;
 
@@ -54,9 +55,25 @@ export default function UserTechnicianRequest() {
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
   const [availabilityMessage, setAvailabilityMessage] = useState('');
   const [availabilityError, setAvailabilityError] = useState('');
+  const availabilityCheckRef = useRef(0);
 
   const hc = e => {
-    setForm(p => ({ ...p, [e.target.name]: e.target.value }));
+    setForm(p => ({
+      ...p,
+      [e.target.name]: e.target.value,
+      ...(['preferredDate', 'serviceType', 'address'].includes(e.target.name) ? { preferredTime: '' } : {}),
+    }));
+    availabilityCheckRef.current += 1;
+    setAvailabilityLoading(false);
+    setAvailableSlots([]);
+    setAvailabilityMessage('');
+    setAvailabilityError('');
+  };
+
+  const chooseCalendarDate = (date) => {
+    availabilityCheckRef.current += 1;
+    setAvailabilityLoading(false);
+    setForm((previous) => ({ ...previous, preferredDate: date, preferredTime: '' }));
     setAvailableSlots([]);
     setAvailabilityMessage('');
     setAvailabilityError('');
@@ -66,12 +83,14 @@ export default function UserTechnicianRequest() {
     if (!form.preferredDate) { setAvailabilityError('Select a preferred date first.'); return; }
     if (!form.address.trim() && !locationPin) { setAvailabilityError('Enter a service address or select an exact map pin first.'); return; }
     setAvailabilityLoading(true);
+    const requestId = ++availabilityCheckRef.current;
     setAvailabilityError('');
     setAvailabilityMessage('');
     try {
       const params = { date: form.preferredDate, service_type: form.serviceType, address: form.address.trim() };
       if (locationPin) { params.latitude = locationPin.latitude; params.longitude = locationPin.longitude; }
       const response = await axiosClient.get('/technicians/availability', { params });
+      if (requestId !== availabilityCheckRef.current) return;
       const slots = response.data?.slots || [];
       setAvailableSlots(slots);
       let message = '';
@@ -82,9 +101,10 @@ export default function UserTechnicianRequest() {
       else message = `${slots.length} suggested time slot(s) available. The final appointment is confirmed by the administrator.`;
       setAvailabilityMessage(response.data?.routeEstimateWarning ? `${message} ${response.data.routeEstimateWarning}` : message);
     } catch (error) {
+      if (requestId !== availabilityCheckRef.current) return;
       setAvailableSlots([]);
       setAvailabilityError(error.response?.data?.error || 'Availability suggestions could not be loaded. You may still submit your preferred time for review.');
-    } finally { setAvailabilityLoading(false); }
+    } finally { if (requestId === availabilityCheckRef.current) setAvailabilityLoading(false); }
   };
 
   const addFiles = e => {
@@ -229,7 +249,15 @@ export default function UserTechnicianRequest() {
                     <input name="landmark" value={form.landmark} onChange={hc} placeholder="Near the church, beside the blue gate" className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-[#cc0000] focus:ring-4 focus:ring-red-100" />
                   </div>
                   <div className="md:col-span-2">
-                    <LocationPinPicker value={locationPin} onChange={setLocationPin} />
+                    <LocationPinPicker value={locationPin} onChange={(pin) => {
+                      setLocationPin(pin);
+                      availabilityCheckRef.current += 1;
+                      setAvailabilityLoading(false);
+                      setForm((previous) => ({ ...previous, preferredTime: '' }));
+                      setAvailableSlots([]);
+                      setAvailabilityMessage('');
+                      setAvailabilityError('');
+                    }} />
                     <p className="mt-2 text-xs leading-5 text-slate-500">
                       For travel-time estimates, your service address or map pin may be processed by external OpenStreetMap services.
                     </p>
@@ -258,6 +286,13 @@ export default function UserTechnicianRequest() {
                       <label className="mb-2 block text-xs font-semibold text-slate-600">Preferred Time</label>
                       <input type="time" name="preferredTime" value={form.preferredTime} onChange={hc} className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none transition focus:border-[#cc0000] focus:ring-4 focus:ring-red-100" />
                     </div>
+                  </div>
+                  <div className="md:col-span-2">
+                    <SubscriberAvailabilityCalendar
+                      selectedDate={form.preferredDate}
+                      serviceType={form.serviceType}
+                      onSelectDate={chooseCalendarDate}
+                    />
                   </div>
                   <div className="md:col-span-2 rounded-xl border border-blue-100 bg-blue-50/60 p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">

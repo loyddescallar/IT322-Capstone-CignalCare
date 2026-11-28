@@ -16,6 +16,7 @@ const {
   summarizeRouteEstimates,
 } = require('../utils/technicianScheduling');
 const { estimateRoute } = require('../services/technicianRoutingService');
+const { buildSubscriberCalendarDays } = require('../utils/subscriberScheduleCalendar');
 
 const DEFAULT_DURATIONS = Object.freeze({
   'Signal / Dish Repair': 90,
@@ -415,6 +416,41 @@ async function updateScheduleSettings(data, adminId) {
   return getScheduleSettings();
 }
 
+// Subscriber-only aggregate indicators: no customer information, exact slots, or route details.
+// Exact time availability remains on /availability and is rechecked on admin confirmation.
+async function getSubscriberMonthAvailability(month, serviceType) {
+  await assertReady();
+  if (!isValidMonth(month)) throw scheduleError('Month must use YYYY-MM.', 'SCHEDULE_INVALID');
+  const normalizedType = String(serviceType || '').trim();
+  if (!SERVICE_TYPES.includes(normalizedType)) throw scheduleError('Choose a valid service type.', 'SCHEDULE_INVALID');
+  const bounds = monthBounds(month);
+  const [settings, durations] = await Promise.all([readSettings(pool), readDurations(pool)]);
+  const [appointments] = await pool.query(
+    `SELECT ${dateProjection('scheduled_start', 'date')}, COUNT(*) AS booked
+     FROM technician_requests
+     WHERE status IN ('Scheduled','Completed')
+       AND scheduled_start >= ? AND scheduled_start < ?
+     GROUP BY 1`,
+    [`${bounds.start} 00:00:00`, `${bounds.next} 00:00:00`]
+  );
+  const [blocks] = await pool.query(
+    `SELECT ${dateProjection('blocked_date', 'date')}
+     FROM technician_schedule_blocks
+     WHERE blocked_date >= ? AND blocked_date < ?`,
+    [bounds.start, bounds.next]
+  );
+  const bookedCounts = Object.fromEntries((appointments || []).map((item) => [item.date, Number(item.booked || 0)]));
+  const blockedDates = (blocks || []).map((item) => item.date);
+  return {
+    month,
+    days: buildSubscriberCalendarDays({
+      month, today: manilaNow().date, dailyCapacity: Number(settings.daily_capacity),
+      serviceActive: Number(durations[normalizedType]) > 0,
+      bookedCounts, blockedDates,
+    }),
+  };
+}
+
 async function getScheduleCalendar(month) {
   await assertReady();
   if (!isValidMonth(month)) throw scheduleError('Month must use YYYY-MM.', 'SCHEDULE_INVALID');
@@ -716,6 +752,7 @@ module.exports = {
   getAvailability,
   getScheduleSettings,
   updateScheduleSettings,
+  getSubscriberMonthAvailability,
   getScheduleCalendar,
   addBlockedDate,
   removeBlockedDate,
