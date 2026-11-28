@@ -91,6 +91,10 @@ const {
   hashRecoveryCode,
   safeRecoveryEmail,
 } = require('../utils/adminSecurity');
+const {
+  enabled: trustedDevicesEnabled, schemaReady: trustedDeviceSchemaReady,
+  readTrustedCookie, redeemTrustedDevice, registerTrustedDevice, setTrustedDeviceCookie,
+} = require('../services/adminTrustedDeviceService');
 
 const pendingAdminSetups = new Map();
 const pendingAdminRecoveries = new Map();
@@ -1168,6 +1172,36 @@ async function adminLogin(req, res) {
       return res.status(401).json({ error: 'Invalid admin credentials.' });
     }
 
+    // A correct password and an active/unlocked Admin are mandatory before
+    // considering the optional trusted-device factor. Missing schema fails closed.
+    let trustedDeviceAvailable = false;
+    if (Boolean(security.totp_enabled) && trustedDevicesEnabled()) {
+      try {
+        trustedDeviceAvailable = await trustedDeviceSchemaReady();
+        if (trustedDeviceAvailable) {
+          const redeemed = await redeemTrustedDevice(
+            security.user_id, Number(security.session_version || 1), readTrustedCookie(req)
+          );
+          if (redeemed) {
+            const user = await findById(security.user_id);
+            if (!user || user.role !== 'admin' || String(user.status || '').toLowerCase() !== 'active') {
+              return res.status(401).json({ error: 'Admin account is unavailable.' });
+            }
+            await clearFailedAttempts(security.user_id);
+            setTrustedDeviceCookie(res, redeemed);
+            const token = signToken(user, { sessionVersion: Number(security.session_version || 1) });
+            await writeAudit({ userId: user.id, action: 'ADMIN_TRUSTED_DEVICE_USED', ...meta });
+            return res.json({ token, user: publicUser(user), trustedDevice: true });
+          }
+        }
+      } catch (_trustedError) {
+        // Never bypass 2FA or fail a normal login because a trusted-device
+        // migration, cookie, or database operation is unavailable.
+        trustedDeviceAvailable = false;
+        console.warn('ADMIN TRUSTED DEVICE unavailable: continuing with OTP.');
+      }
+    }
+
     const methods = [];
     if (Boolean(security.totp_enabled) && security.totp_secret_enc) methods.push({ id: 'totp', label: 'Authenticator App' });
     if (security.email && security.email_verified_at && isEmailDeliveryConfigured()) {
@@ -1185,7 +1219,7 @@ async function adminLogin(req, res) {
       getJwtSecret(),
       { expiresIn: '5m' }
     );
-    return res.json({ requiresTwoFactor: true, challengeToken, methods });
+    return res.json({ requiresTwoFactor: true, challengeToken, methods, trustedDeviceAvailable });
   } catch (error) {
     console.error('ADMIN LOGIN ERROR:', error);
     return res.status(500).json({ error: 'Unable to process admin login.' });
@@ -1286,8 +1320,21 @@ async function adminVerifyTwoFactor(req, res) {
     await clearFailedAttempts(security.user_id);
     const user = await findById(security.user_id);
     const token = signToken(user, { sessionVersion: Number(security.session_version || 1) });
+    let trustedDeviceSaved = false;
+    if (req.body.trustDevice === true && trustedDevicesEnabled()) {
+      try {
+        const issued = await registerTrustedDevice(security.user_id, Number(security.session_version || 1));
+        if (issued) {
+          setTrustedDeviceCookie(res, issued);
+          trustedDeviceSaved = true;
+        }
+      } catch (_trustedError) {
+        // OTP login still succeeds; no trusted-device promise is made.
+        console.warn('ADMIN TRUSTED DEVICE registration unavailable: OTP login preserved.');
+      }
+    }
     await writeAudit({ userId: user.id, action: 'ADMIN_LOGIN_SUCCESS', ...meta });
-    return res.json({ token, user: publicUser(user) });
+    return res.json({ token, user: publicUser(user), trustedDeviceSaved });
   } catch (error) {
     if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError') {
       return res.status(401).json({ error: 'Admin verification session expired. Log in again.' });
