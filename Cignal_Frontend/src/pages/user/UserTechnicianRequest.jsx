@@ -5,6 +5,7 @@ import UserPageShell from '../../components/UserPageShell';
 import axiosClient from '../../api/axiosClient';
 import LocationPinPicker from '../../components/LocationPinPicker';
 import SubscriberAvailabilityCalendar from '../../components/SubscriberAvailabilityCalendar';
+import { normalizePhilippineMobile, samePhilippineMobile } from '../../utils/philippineMobile';
 
 const MAX_ATTACHMENT_MB = 5;
 
@@ -20,11 +21,6 @@ async function fileToBase64(file) {
 }
 
 const SERVICES = ['Signal / Dish Repair','Dish Realignment','Cable Replacement','Box Replacement','New Installation','Relocation','Other'];
-
-function normalizePhilippineMobile(value) {
-  const normalized = String(value || '').trim().replace(/[\s()-]/g, '');
-  return /^(09\d{9}|\+639\d{9})$/.test(normalized) ? normalized : null;
-}
 
 export default function UserTechnicianRequest() {
   const navigate = useNavigate();
@@ -131,6 +127,7 @@ export default function UserTechnicianRequest() {
     if (!form.contactPhone.trim()) e.contactPhone = 'Phone number is required.';
     else if (!normalizePhilippineMobile(form.contactPhone)) e.contactPhone = 'Use 09XXXXXXXXX or +639XXXXXXXXX.';
     if (form.altContact.trim() && !normalizePhilippineMobile(form.altContact)) e.altContact = 'Use 09XXXXXXXXX or +639XXXXXXXXX.';
+    else if (samePhilippineMobile(form.contactPhone, form.altContact)) e.altContact = 'Alternative mobile number must be different from the primary number.';
     if (!form.address.trim())          e.address          = 'Service address is required.';
     if (!form.issueDescription.trim()) e.issueDescription = 'Issue description is required.';
     return e;

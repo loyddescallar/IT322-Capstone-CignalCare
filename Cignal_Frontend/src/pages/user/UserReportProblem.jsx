@@ -4,6 +4,7 @@ import { CheckCircle2, Clock3, Flag, Image as ImageIcon, MessageSquareText, Shie
 import UserPageShell from '../../components/UserPageShell';
 import ticketApi from '../../api/ticketApi';
 import { validateChatAttachment } from '../../utils/chatUtils';
+import { normalizePhilippineMobile, samePhilippineMobile } from '../../utils/philippineMobile';
 import { REPORT_GROUPS, RECEIVER_MODELS, RECEIVER_CODES, CONTACT_METHODS,
   questionsFor, findGroupFromPrefill, findIssueFromPrefill, getGroup, getIssue } from '../../data/reportProblemCatalog';
 
@@ -51,6 +52,9 @@ export default function UserReportProblem() {
   const handleSubmit=async(event)=>{
     event.preventDefault();
     if(!subject.trim()) {setError('Subject is required.');return;}
+    if(contact.phone.trim() && !normalizePhilippineMobile(contact.phone)) {setError('Use 09XXXXXXXXX or +639XXXXXXXXX for the mobile number.');return;}
+    if(contact.alternativePhone.trim() && !normalizePhilippineMobile(contact.alternativePhone)) {setError('Use 09XXXXXXXXX or +639XXXXXXXXX for the alternative mobile number.');return;}
+    if(samePhilippineMobile(contact.phone, contact.alternativePhone)) {setError('Alternative mobile number must be different from the primary mobile number.');return;}
     if(attachedPhoto) {const photoError=validateChatAttachment(attachedPhoto);if(photoError){setError(photoError);return;}}
     setLoading(true);setError('');
     let ticketId=createdTicketId;

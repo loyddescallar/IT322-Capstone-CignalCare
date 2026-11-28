@@ -88,6 +88,10 @@ async function createTechnicianRequest(req, res) {
     if (String(altContact || '').trim() && !submittedAltContact) {
       return res.status(400).json({ error: 'Enter a valid alternative Philippine mobile number (09XXXXXXXXX or +639XXXXXXXXX).' });
     }
+    const localPhone = (value) => value?.startsWith('+63') ? `0${value.slice(3)}` : value;
+    if (submittedAltContact && localPhone(submittedAltContact) === localPhone(submittedContactPhone)) {
+      return res.status(400).json({ error: 'Alternative mobile number must be different from the primary mobile number.' });
+    }
     const serviceType = String(service_type || issueDescription.trim().match(/^\[([^\]]+)\]/)?.[1] || 'Other').trim();
 
     const screenPhotoUrl = await uploadImageMaybe(screen_photo, 'cignalcare/technician/screens');
