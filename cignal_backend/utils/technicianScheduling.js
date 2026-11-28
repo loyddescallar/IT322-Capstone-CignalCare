@@ -64,6 +64,33 @@ function isValidMonth(value) {
   return Number.isInteger(month) && inRange(month, 1, 12);
 }
 
+function summarizeRouteEstimates(expectedLegs, successfulLegs, provider = 'osrm') {
+  const expected = Math.max(0, Number(expectedLegs) || 0);
+  const successful = Math.max(0, Math.min(expected, Number(successfulLegs) || 0));
+  if (provider !== 'osrm') {
+    return {
+      routeProvider: 'buffer_only',
+      routeEstimateStatus: 'buffer_only',
+      routeEstimateWarning: 'Routing is disabled. Availability uses the configured travel buffer only.',
+    };
+  }
+  if (expected > 0 && successful === expected) {
+    return { routeProvider: 'osrm', routeEstimateStatus: 'complete', routeEstimateWarning: null };
+  }
+  if (successful > 0) {
+    return {
+      routeProvider: 'partial_osrm',
+      routeEstimateStatus: 'partial',
+      routeEstimateWarning: 'Some route estimates are unavailable. Failed route legs use the configured travel buffer only.',
+    };
+  }
+  return {
+    routeProvider: 'buffer_only',
+    routeEstimateStatus: 'unavailable',
+    routeEstimateWarning: 'Route estimates are unavailable. Availability uses the configured travel buffer only; verify the service location before confirmation.',
+  };
+}
+
 function normalizePhilippineMobile(value) {
   const normalized = String(value || '').trim().replace(/[\s()-]/g, '');
   return /^(09\d{9}|\+639\d{9})$/.test(normalized) ? normalized : null;
@@ -134,7 +161,7 @@ function buildGapSlots(options = {}) {
     earliest = Math.max(earliest, earliestOverride);
   }
 
-  const latestByClosing = closing - service - buffer;
+  const latestByClosing = closing - service - (nextStart == null ? outbound : 0) - buffer;
   const latestByNext = nextStart == null
     ? latestByClosing
     : nextStart - service - outbound - buffer;
@@ -201,6 +228,7 @@ module.exports = {
   isValidCalendarDate,
   isValidMonth,
   normalizePhilippineMobile,
+  summarizeRouteEstimates,
   isValidCoordinatePair,
   roundUp,
   buildGapSlots,

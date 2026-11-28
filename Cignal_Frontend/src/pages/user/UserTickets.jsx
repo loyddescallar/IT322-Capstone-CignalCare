@@ -353,7 +353,19 @@ export default function UserTickets() {
                     <p className="truncate text-sm font-semibold text-gray-800">{request.issueDescription}</p>
                     <div className="mt-1 flex flex-wrap items-center gap-3">
                       <p className="text-xs text-gray-400">Submitted: {new Date(request.created_at || '').toLocaleDateString('en-PH')}</p>
-                      {request.preferred_date && <p className="flex items-center gap-1 text-xs font-semibold text-blue-600"><CalendarDays size={12} /> Scheduled: {request.preferred_date}</p>}
+                      {request.scheduled_start_local && ['Scheduled', 'Completed'].includes(request.status) ? (
+                        <p className="flex items-center gap-1 text-xs font-semibold text-blue-700">
+                          <CalendarDays size={12} />
+                          {request.status === 'Completed' ? 'Completed appointment:' : 'Confirmed appointment:'}{' '}
+                          {String(request.scheduled_start_local).slice(0, 16)}
+                        </p>
+                      ) : (request.preferred_date_local || request.preferred_date) ? (
+                        <p className="flex items-center gap-1 text-xs font-semibold text-amber-700">
+                          <CalendarDays size={12} /> Preferred schedule (awaiting confirmation):{' '}
+                          {String(request.preferred_date_local || request.preferred_date).slice(0, 10)}
+                          {request.preferred_time ? ` ${String(request.preferred_time).slice(0, 5)}` : ''}
+                        </p>
+                      ) : null}
                       {request.technician_name && <p className="flex items-center gap-1 text-xs text-gray-500"><UserRound size={12} /> {request.technician_name}</p>}
                     </div>
                     {request.admin_note && <p className="mt-1 rounded-lg bg-gray-50 px-2 py-1 text-xs text-gray-500">Admin note: {request.admin_note}</p>}

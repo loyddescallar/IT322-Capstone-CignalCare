@@ -101,6 +101,7 @@ test('gap slot generation rejects invalid configuration and impossible appointme
     openingTime: '07:00',
     closingTime: '18:00',
     travelBufferMinutes: 180,
+    travelToCustomerMinutes: 1,
   }), []);
 });
 

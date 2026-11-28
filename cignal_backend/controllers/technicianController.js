@@ -11,6 +11,7 @@ const { notifySafely } = require('../utils/safeNotification');
 const { isAdmin, ownsAccount } = require('../utils/ownership');
 const { uploadImageMaybe, isUploadStorageError } = require('../utils/cloudinaryUpload');
 const { linkTechnicianIfActive } = require('../models/incidentModel');
+const { normalizePhilippineMobile } = require('../utils/technicianScheduling');
 
 const ALLOWED_STATUS = ['Submitted', 'Under Review', 'Scheduled', 'Completed', 'Cancelled'];
 
@@ -18,8 +19,10 @@ async function createTechnicianRequest(req, res) {
   try {
     const {
       accountNumber,
+      service_type,
       contactName,
       contactPhone,
+      altContact,
       issueDescription,
       preferred_date,
       preferred_time,
@@ -74,8 +77,18 @@ async function createTechnicianRequest(req, res) {
     }
 
     // Preserve the contact number entered for this request; do not substitute
-    // the account's possibly outdated profile phone.
-    const submittedContactPhone = String(contactPhone).trim();
+    // the account's possibly outdated profile phone. Accept only PH mobile formats.
+    const submittedContactPhone = normalizePhilippineMobile(contactPhone);
+    if (!submittedContactPhone) {
+      return res.status(400).json({ error: 'Enter a valid Philippine mobile number (09XXXXXXXXX or +639XXXXXXXXX).' });
+    }
+    const submittedAltContact = String(altContact || '').trim()
+      ? normalizePhilippineMobile(altContact)
+      : null;
+    if (String(altContact || '').trim() && !submittedAltContact) {
+      return res.status(400).json({ error: 'Enter a valid alternative Philippine mobile number (09XXXXXXXXX or +639XXXXXXXXX).' });
+    }
+    const serviceType = String(service_type || issueDescription.trim().match(/^\[([^\]]+)\]/)?.[1] || 'Other').trim();
 
     const screenPhotoUrl = await uploadImageMaybe(screen_photo, 'cignalcare/technician/screens');
 
@@ -85,6 +98,7 @@ async function createTechnicianRequest(req, res) {
       contactName: contactName.trim(),
       contactPhone: submittedContactPhone,
       issueDescription: issueDescription.trim(),
+      service_type: serviceType,
       preferred_date,
       preferred_time,
       source: source || null,
@@ -170,6 +184,9 @@ async function updateTechnicianRequestStatus(req, res) {
 
     const request = await getRequestById(req.params.id);
     if (!request) return res.status(404).json({ error: 'Technician request not found' });
+    if (status === 'Scheduled') {
+      return res.status(409).json({ error: 'Use the schedule confirmation action to assign an available appointment slot.' });
+    }
 
     const nextTechnician = technician_name || null;
     const nextNote = admin_note || null;

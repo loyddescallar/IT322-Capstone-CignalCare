@@ -20,6 +20,11 @@ async function fileToBase64(file) {
 
 const SERVICES = ['Signal / Dish Repair','Dish Realignment','Cable Replacement','Box Replacement','New Installation','Relocation','Other'];
 
+function normalizePhilippineMobile(value) {
+  const normalized = String(value || '').trim().replace(/[\s()-]/g, '');
+  return /^(09\d{9}|\+639\d{9})$/.test(normalized) ? normalized : null;
+}
+
 export default function UserTechnicianRequest() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -45,8 +50,42 @@ export default function UserTechnicianRequest() {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [submittedContactPhone, setSubmittedContactPhone] = useState('');
+  const [availableSlots, setAvailableSlots] = useState([]);
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
+  const [availabilityMessage, setAvailabilityMessage] = useState('');
+  const [availabilityError, setAvailabilityError] = useState('');
 
-  const hc = e => setForm(p => ({ ...p, [e.target.name]: e.target.value }));
+  const hc = e => {
+    setForm(p => ({ ...p, [e.target.name]: e.target.value }));
+    setAvailableSlots([]);
+    setAvailabilityMessage('');
+    setAvailabilityError('');
+  };
+
+  const checkAvailability = async () => {
+    if (!form.preferredDate) { setAvailabilityError('Select a preferred date first.'); return; }
+    if (!form.address.trim() && !locationPin) { setAvailabilityError('Enter a service address or select an exact map pin first.'); return; }
+    setAvailabilityLoading(true);
+    setAvailabilityError('');
+    setAvailabilityMessage('');
+    try {
+      const params = { date: form.preferredDate, service_type: form.serviceType, address: form.address.trim() };
+      if (locationPin) { params.latitude = locationPin.latitude; params.longitude = locationPin.longitude; }
+      const response = await axiosClient.get('/technicians/availability', { params });
+      const slots = response.data?.slots || [];
+      setAvailableSlots(slots);
+      let message = '';
+      if (response.data?.reason === 'blocked') message = `This date is unavailable: ${response.data.blockedReason || 'blocked date'}.`;
+      else if (response.data?.reason === 'capacity') message = 'Daily technician capacity has been reached for this date.';
+      else if (response.data?.reason === 'past') message = 'Choose today or a future date.';
+      else if (slots.length === 0) message = 'No suggested slots are available. Choose another date or submit your preferred time for review.';
+      else message = `${slots.length} suggested time slot(s) available. The final appointment is confirmed by the administrator.`;
+      setAvailabilityMessage(response.data?.routeEstimateWarning ? `${message} ${response.data.routeEstimateWarning}` : message);
+    } catch (error) {
+      setAvailableSlots([]);
+      setAvailabilityError(error.response?.data?.error || 'Availability suggestions could not be loaded. You may still submit your preferred time for review.');
+    } finally { setAvailabilityLoading(false); }
+  };
 
   const addFiles = e => {
     const selected = Array.from(e.target.files || [])[0];
@@ -69,7 +108,9 @@ export default function UserTechnicianRequest() {
     const e = {};
     if (!user.accountNumber)            e.accountNumber   = 'Subscriber account is missing from this session. Please log out and log in again.';
     if (!form.contactName.trim())      e.contactName      = 'Full name is required.';
-    if (!form.contactPhone.trim())     e.contactPhone     = 'Phone number is required.';
+    if (!form.contactPhone.trim()) e.contactPhone = 'Phone number is required.';
+    else if (!normalizePhilippineMobile(form.contactPhone)) e.contactPhone = 'Use 09XXXXXXXXX or +639XXXXXXXXX.';
+    if (form.altContact.trim() && !normalizePhilippineMobile(form.altContact)) e.altContact = 'Use 09XXXXXXXXX or +639XXXXXXXXX.';
     if (!form.address.trim())          e.address          = 'Service address is required.';
     if (!form.issueDescription.trim()) e.issueDescription = 'Issue description is required.';
     return e;
@@ -84,12 +125,15 @@ export default function UserTechnicianRequest() {
       const firstImage = files.find(file => file.type?.startsWith('image/')) || null;
       const screenPhotoBase64 = firstImage ? await fileToBase64(firstImage) : null;
 
-      const submittedPhone = form.contactPhone.trim();
+      const submittedPhone = normalizePhilippineMobile(form.contactPhone);
+      const submittedAltContact = form.altContact.trim() ? normalizePhilippineMobile(form.altContact) : '';
       const response = await axiosClient.post('/technicians/requests', {
         accountNumber:    user.accountNumber || '',
+        service_type:     form.serviceType,
         contactName:      form.contactName.trim(),
-        contactPhone:     form.contactPhone.trim(),
-        issueDescription: `[${form.serviceType}] ${form.issueDescription.trim()}${form.altContact?` | Alt: ${form.altContact}`:''}${form.landmark?` | Landmark: ${form.landmark}`:''}`,
+        contactPhone:     submittedPhone,
+        altContact:       submittedAltContact,
+        issueDescription: `[${form.serviceType}] ${form.issueDescription.trim()}${submittedAltContact?` | Alt: ${submittedAltContact}`:''}${form.landmark?` | Landmark: ${form.landmark}`:''}`,
         preferred_date:   form.preferredDate || null,
         preferred_time:   form.preferredTime || null,
         source:           prefill.source || null,
@@ -119,7 +163,7 @@ export default function UserTechnicianRequest() {
         <div className="min-w-0 space-y-4">
           <div className="flex items-start gap-3 rounded-2xl border border-blue-100 bg-blue-50 px-4 py-3">
             <Info size={16} className="mt-0.5 flex-shrink-0 text-blue-500" />
-            <p className="text-sm leading-6 text-blue-700">Our team will contact you to confirm the final schedule. Service hours are Monday to Saturday, 8:00 AM to 5:00 PM.</p>
+            <p className="text-sm leading-6 text-blue-700">Our team will contact you to confirm the final schedule. Scheduling hours are 7:00 AM to 6:00 PM.</p>
           </div>
 
           {prefill.prefillIssueDescription && (
@@ -157,13 +201,14 @@ export default function UserTechnicianRequest() {
                   </div>
                   <div>
                     <label className="mb-2 block text-xs font-semibold text-slate-600">Phone Number *</label>
-                    <input name="contactPhone" value={form.contactPhone} onChange={hc} type="tel" autoComplete="tel" placeholder="09XXXXXXXXX" className={`w-full rounded-xl border px-4 py-3 text-sm outline-none transition focus:border-[#cc0000] focus:ring-4 focus:ring-red-100 ${errors.contactPhone ? 'border-red-400' : 'border-slate-200'}`} />
-                    <p className="mt-1 text-xs text-slate-500">Enter the number to call for this request. Your account profile will not be changed.</p>
+                    <input name="contactPhone" value={form.contactPhone} onChange={hc} type="tel" autoComplete="tel" placeholder="09XXXXXXXXX or +639XXXXXXXXX" className={`w-full rounded-xl border px-4 py-3 text-sm outline-none transition focus:border-[#cc0000] focus:ring-4 focus:ring-red-100 ${errors.contactPhone ? 'border-red-400' : 'border-slate-200'}`} />
+                    <p className="mt-1 text-xs text-slate-500">Enter a Philippine mobile number (09XXXXXXXXX or +639XXXXXXXXX). Your account profile will not be changed.</p>
                     {errors.contactPhone && <p className="mt-1 text-xs text-red-600">{errors.contactPhone}</p>}
                   </div>
                   <div className="md:col-span-2">
                     <label className="mb-2 block text-xs font-semibold text-slate-600">Alternative Contact <span className="font-normal text-slate-400">(optional)</span></label>
-                    <input name="altContact" value={form.altContact} onChange={hc} placeholder="09XXXXXXXXX" className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-[#cc0000] focus:ring-4 focus:ring-red-100" />
+                    <input name="altContact" value={form.altContact} onChange={hc} placeholder="09XXXXXXXXX or +639XXXXXXXXX" className={`w-full rounded-xl border px-4 py-3 text-sm outline-none transition focus:border-[#cc0000] focus:ring-4 focus:ring-red-100 ${errors.altContact ? 'border-red-400' : 'border-slate-200'}`} />
+                    {errors.altContact && <p className="mt-1 text-xs text-red-600">{errors.altContact}</p>}
                   </div>
                 </div>
               </section>
@@ -185,6 +230,9 @@ export default function UserTechnicianRequest() {
                   </div>
                   <div className="md:col-span-2">
                     <LocationPinPicker value={locationPin} onChange={setLocationPin} />
+                    <p className="mt-2 text-xs leading-5 text-slate-500">
+                      For travel-time estimates, your service address or map pin may be processed by external OpenStreetMap services.
+                    </p>
                   </div>
                 </div>
               </section>
@@ -210,6 +258,15 @@ export default function UserTechnicianRequest() {
                       <label className="mb-2 block text-xs font-semibold text-slate-600">Preferred Time</label>
                       <input type="time" name="preferredTime" value={form.preferredTime} onChange={hc} className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none transition focus:border-[#cc0000] focus:ring-4 focus:ring-red-100" />
                     </div>
+                  </div>
+                  <div className="md:col-span-2 rounded-xl border border-blue-100 bg-blue-50/60 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-blue-800">Suggested available times</p>
+                      <button type="button" onClick={checkAvailability} disabled={availabilityLoading} className="rounded-lg bg-blue-700 px-3 py-2 text-[11px] font-bold text-white hover:bg-blue-800 disabled:opacity-60">{availabilityLoading ? 'Checking…' : 'Check availability'}</button>
+                    </div>
+                    {availabilityMessage && <p className="mt-2 text-[11px] text-blue-700">{availabilityMessage}</p>}
+                    {availabilityError && <p role="alert" className="mt-2 text-[11px] text-red-600">{availabilityError}</p>}
+                    {availableSlots.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{availableSlots.map((slot) => <button key={slot} type="button" onClick={() => setForm((previous) => ({ ...previous, preferredTime: slot }))} className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${form.preferredTime === slot ? 'border-[#cc0000] bg-red-50 text-[#cc0000]' : 'border-blue-200 bg-white text-blue-700 hover:border-blue-400'}`}>{slot}</button>)}</div>}
                   </div>
                   <div className="md:col-span-2">
                     <label className="mb-2 block text-xs font-semibold text-slate-600">Issue Description *</label>

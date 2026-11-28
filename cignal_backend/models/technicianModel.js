@@ -1,5 +1,19 @@
 const pool = require("../config/db");
 
+function dateOnlyProjection(column, alias) {
+  const expression = pool.driver === "postgres"
+    ? `TO_CHAR(${column}, 'YYYY-MM-DD')`
+    : `DATE_FORMAT(${column}, '%Y-%m-%d')`;
+  return `${expression} AS ${alias}`;
+}
+
+function dateTimeProjection(column, alias) {
+  const expression = pool.driver === "postgres"
+    ? `TO_CHAR(${column}, 'YYYY-MM-DD HH24:MI:SS')`
+    : `DATE_FORMAT(${column}, '%Y-%m-%d %H:%i:%s')`;
+  return `${expression} AS ${alias}`;
+}
+
 const TECHNICIAN_STATUSES = [
   "Submitted",
   "Under Review",
@@ -98,55 +112,62 @@ async function ensureTechnicianColumns() {
 async function createRequest(data) {
   await ensureTechnicianColumns();
 
-  const [result] = await pool.query(
-    `
-    INSERT INTO technician_requests (
-      user_id,
-      accountNumber,
-      contactName,
-      contactPhone,
-      issueDescription,
-      preferred_date,
-      preferred_time,
-      source,
-      screen_issue,
-      screen_photo_url,
-      service_address,
-      latitude,
-      longitude
-    )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `,
-    [
-      data.user_id,
-      data.accountNumber,
-      data.contactName,
-      data.contactPhone,
-      data.issueDescription,
-      data.preferred_date || null,
-      data.preferred_time || null,
-      data.source || null,
-      data.screen_issue || null,
-      data.screen_photo_url || null,
-      data.service_address,
-      data.latitude ?? null,
-      data.longitude ?? null,
-    ]
-  );
+  let schedulingSchemaReady = false;
+  try {
+    await require('../utils/schemaSafety').assertSchema(pool, 'technician_scheduling');
+    schedulingSchemaReady = true;
+  } catch (error) {
+    if (error?.code !== 'SCHEMA_NOT_READY') throw error;
+  }
 
+  const columns = [
+    'user_id', 'accountNumber', 'contactName', 'contactPhone', 'issueDescription',
+    'preferred_date', 'preferred_time', 'source', 'screen_issue', 'screen_photo_url',
+    'service_address', 'latitude', 'longitude',
+  ];
+  const values = [
+    data.user_id, data.accountNumber, data.contactName, data.contactPhone, data.issueDescription,
+    data.preferred_date || null, data.preferred_time || null, data.source || null,
+    data.screen_issue || null, data.screen_photo_url || null, data.service_address,
+    data.latitude ?? null, data.longitude ?? null,
+  ];
+
+  // Keep legacy request submission working until the operator applies v2.
+  if (schedulingSchemaReady) {
+    columns.push('service_type');
+    values.push(data.service_type || 'Other');
+  }
+
+  const placeholders = columns.map(() => '?').join(', ');
+  const [result] = await pool.query(
+    `INSERT INTO technician_requests (${columns.join(', ')}) VALUES (${placeholders})`,
+    values
+  );
   return result.insertId;
 }
 
 async function getRequestsByUser(userId) {
   await ensureTechnicianColumns();
 
+  let schedulingColumnsReady = true;
+  try {
+    await require('../utils/schemaSafety').assertSchema(pool, 'technician_scheduling');
+  } catch (error) {
+    if (error?.code !== 'SCHEMA_NOT_READY') throw error;
+    schedulingColumnsReady = false;
+  }
+
+  const schedulingProjection = schedulingColumnsReady
+    ? `${dateTimeProjection('tr.scheduled_start', 'scheduled_start_local')},
+       ${dateTimeProjection('tr.scheduled_end', 'scheduled_end_local')}`
+    : 'NULL AS scheduled_start_local, NULL AS scheduled_end_local';
+
   const [rows] = await pool.query(
-    `
-    SELECT *
-    FROM technician_requests
-    WHERE user_id = ?
-    ORDER BY created_at DESC
-    `,
+    `SELECT tr.*, ${dateOnlyProjection('tr.preferred_date', 'preferred_date_local')},
+            ${schedulingProjection}
+     FROM technician_requests tr
+     WHERE tr.user_id = ?
+     ORDER BY tr.created_at DESC`,
     [userId]
   );
 
@@ -156,9 +177,24 @@ async function getRequestsByUser(userId) {
 async function getAllRequests() {
   await ensureTechnicianColumns();
 
+  let schedulingColumnsReady = true;
+  try {
+    await require("../utils/schemaSafety").assertSchema(pool, "technician_scheduling");
+  } catch (error) {
+    if (error?.code !== "SCHEMA_NOT_READY") throw error;
+    schedulingColumnsReady = false;
+  }
+
+  const schedulingProjection = schedulingColumnsReady
+    ? `${dateTimeProjection("tr.scheduled_start", "scheduled_start_local")},
+       ${dateTimeProjection("tr.scheduled_end", "scheduled_end_local")}`
+    : "NULL AS scheduled_start_local, NULL AS scheduled_end_local";
+
   const [rows] = await pool.query(`
     SELECT
       tr.*,
+      ${dateOnlyProjection("tr.preferred_date", "preferred_date_local")},
+      ${schedulingProjection},
       u.location,
       u.address AS subscriber_address
     FROM technician_requests tr
