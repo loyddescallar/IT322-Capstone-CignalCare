@@ -425,7 +425,7 @@ export default function AdminPOS() {
               ].map((field) => (
                 <div key={field.label} className="flex justify-between gap-3 text-xs">
                   <span className="text-gray-500">{field.label}</span>
-                  <span className={`text-right font-semibold ${field.label === 'Amount' ? 'text-[#cc0000]' : 'text-gray-800'}`}>{field.value}</span>
+                  <span className={`text-right font-semibold ${field.label === 'Amount' ? 'text-slate-900' : 'text-gray-800'}`}>{field.value}</span>
                 </div>
               ))}
               <button
@@ -457,7 +457,7 @@ export default function AdminPOS() {
                   <p className="mt-0.5 text-xs text-gray-400">{item.plan_name || 'Prepaid Load'} · {item.payment_method}</p>
                   <p className="mt-0.5 text-xs text-gray-400">{new Date(transactionDate(item)).toLocaleDateString('en-PH', { timeZone: MANILA_TIME_ZONE })}</p>
                 </div>
-                <p className="text-sm font-bold text-[#cc0000]">₱{Number(item.amount || 0).toLocaleString()}</p>
+                <p className="text-sm font-bold text-slate-900">₱{Number(item.amount || 0).toLocaleString()}</p>
               </div>
             ))}
           </div>

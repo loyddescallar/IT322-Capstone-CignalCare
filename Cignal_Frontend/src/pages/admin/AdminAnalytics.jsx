@@ -281,7 +281,7 @@ export default function AdminAnalytics() {
       {!loading && data && tab === 'overview' && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-            <Metric icon={Store} label="Collected Sales" value={peso(k.totalRevenue)} sub={`${k.totalTransactions || 0} completed load + service payments`} tone="red" />
+            <Metric icon={Store} label="Collected Sales" value={peso(k.totalRevenue)} sub={`${k.totalTransactions || 0} completed load + service payments`} tone="blue" />
             <Metric icon={Users} label="Active Subscribers" value={k.activeSubscribers || 0} sub={location || 'Across all locations'} tone="blue" />
             <Metric icon={Headset} label="Support Tickets" value={k.totalTickets || 0} sub={`${k.resolutionRate || 0}% resolved`} tone="amber" />
             <Metric icon={CheckCircle2} label="Self-Service Success" value={`${k.selfServiceResolutionRate || 0}%`} sub={`${k.selfServiceAssessments || 0} completed assessments`} tone="green" />
@@ -367,7 +367,7 @@ export default function AdminAnalytics() {
       {!loading && data && tab === 'sales' && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <Metric icon={Store} label="Collected Sales" value={peso(k.totalRevenue)} sub="Prepaid loads + service payments" tone="red" />
+            <Metric icon={Store} label="Collected Sales" value={peso(k.totalRevenue)} sub="Prepaid loads + service payments" tone="blue" />
             <Metric icon={Store} label="Prepaid Revenue" value={peso(k.prepaidRevenue)} sub={`${k.prepaidTransactions || 0} prepaid loads`} tone="blue" />
             <Metric icon={Wrench} label="Service Revenue" value={peso(k.serviceRevenue)} sub={`${k.serviceTransactions || 0} service payments (revenue, not profit)`} tone="green" />
             <Metric icon={ChartNoAxesCombined} label="Transactions" value={k.totalTransactions || 0} sub={`${k.posTransactions || 0} admin-processed loads · ${k.onlineTransactions || 0} online · ${k.serviceTransactions || 0} service`} tone="blue" />
@@ -383,13 +383,13 @@ export default function AdminAnalytics() {
                     <XAxis dataKey="label" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
                     <YAxis tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
                     <Tooltip formatter={(value) => peso(value)} />
-                    <Area type="monotone" dataKey="sales" name="Sales Revenue" stroke="#dc2626" fill="#fee2e2" strokeWidth={2.5} />
+                    <Area type="monotone" dataKey="sales" name="Sales Revenue" stroke="#2563eb" fill="#dbeafe" strokeWidth={2.5} />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
             </Section>
             <Section title="Revenue by Location" subtitle="Compare completed prepaid and collected service revenue by subscriber location.">
-              <HorizontalBars items={data?.salesByLocation || []} labelKey="location" valueKey="revenue" format={peso} />
+              <HorizontalBars items={data?.salesByLocation || []} labelKey="location" valueKey="revenue" format={peso} tone="#2563eb" />
             </Section>
             <Section title="Sales Channel Mix" subtitle="Completed admin-processed and PayMongo prepaid loads plus collected service payments.">
               <div className="space-y-3">
@@ -403,7 +403,7 @@ export default function AdminAnalytics() {
             </Section>
             <Section title="Top-Selling Plans / Products" subtitle="Ranked by revenue from completed admin-processed and PayMongo prepaid loads." className="xl:col-span-2">
               <div className="grid gap-3 lg:grid-cols-2">
-                <HorizontalBars items={data?.salesByPlan || []} valueKey="revenue" format={peso} />
+                <HorizontalBars items={data?.salesByPlan || []} valueKey="revenue" format={peso} tone="#2563eb" />
                 <div className="overflow-x-auto rounded-xl border border-slate-100">
                   <table className="min-w-[620px] text-xs">
                     <thead className="bg-slate-50 text-left text-[10px] uppercase tracking-wide text-slate-400"><tr><th className="px-3 py-2.5">Plan / Product</th><th className="px-3 py-2.5">Transactions</th><th className="px-3 py-2.5">Sales</th></tr></thead>
