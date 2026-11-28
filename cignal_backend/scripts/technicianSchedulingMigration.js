@@ -69,8 +69,24 @@ async function applyMigration() {
   const file = MIGRATIONS[pool.driver];
   if (!file) throw new Error('Unsupported database driver for technician scheduling.');
   const sql = fs.readFileSync(file, 'utf8');
-  const statements = sql.split(';').map((statement) => statement.trim()).filter(Boolean);
-  for (const statement of statements) await pool.query(statement);
+  const statements = sql
+    .replace(/^\s*BEGIN\s*;\s*$/gim, '')
+    .replace(/^\s*COMMIT\s*;\s*$/gim, '')
+    .split(';')
+    .map((statement) => statement.trim())
+    .filter(Boolean);
+
+  const connection = await pool.getConnection();
+  try {
+    if (pool.driver === 'postgres') await connection.beginTransaction();
+    for (const statement of statements) await connection.query(statement);
+    if (pool.driver === 'postgres') await connection.commit();
+  } catch (error) {
+    if (pool.driver === 'postgres') await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
 }
 
 async function main() {
@@ -102,7 +118,7 @@ async function main() {
   }
 
   if (!applying || !args.includes('--target=staging') ||
- !args.includes('--backup-confirmed') || !args.includes('--approve-ddl')) {
+      !args.includes('--backup-confirmed') || !args.includes('--approve-ddl')) {
     throw new Error('Unsafe migration invocation. Require --apply --target=staging --backup-confirmed --approve-ddl.');
   }
 
@@ -128,11 +144,11 @@ async function main() {
 
 if (require.main === module) {
   main()
- .catch((error) => {
+    .catch((error) => {
       console.error('TECHNICIAN SCHEDULING MIGRATION ERROR:', error.message);
       process.exitCode = 1;
     })
- .finally(() => pool.end());
+    .finally(() => pool.end());
 }
 
 module.exports = { VERSION, REQUIRED, verifyBaseTable, verifyMigration, applyMigration, main };
