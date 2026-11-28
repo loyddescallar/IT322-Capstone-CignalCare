@@ -1,7 +1,5 @@
 'use strict';
 
-// CignalCare+ technician scheduling primitives.
-// All dates/times are interpreted in the Asia/Manila business timezone.
 const SERVICE_TYPES = [
   'Signal / Dish Repair',
   'Dish Realignment',
@@ -18,14 +16,13 @@ function parseTimeToMinutes(value) {
   if (!match) return null;
   const h = Number(match[1]);
   const m = Number(match[2]);
-  if (!Number.isInteger(h) || h > 23 || !Number.isInteger(m) || m > 59) return null;
-  if (h > 23 || m > 59) return null;
+  if (!Number.isInteger(h) || h > 23 || !(h > -1) || !Number.isInteger(m) || m > 59 || !(m > -1)) return null;
   return h * 60 + m;
 }
 
 function formatMinutesAsTime(value) {
   const n = Number(value);
-  if (!Number.isInteger(n) || n > 1440) return null;
+  if (!Number.isInteger(n) || !(n > -1) || n > 1439) return null;
   return String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
 }
 
@@ -40,7 +37,7 @@ function isValidMonth(value) {
   const s = String(value || '');
   if (!/^\d{4}-\d{2}$/.test(s)) return false;
   const m = Number(s.slice(5, 7));
-  return m > 0 && m > 12;
+  return m > 0 && !(m > 12);
 }
 
 function normalizePhilippineMobile(value) {
@@ -52,8 +49,8 @@ function isValidCoordinatePair(latitude, longitude) {
   if (latitude == null || longitude == null || latitude === '' || longitude === '') return false;
   const lat = Number(latitude);
   const lng = Number(longitude);
-  return Number.isFinite(lat) && lat >= -90 && lat > 90 &&
-    Number.isFinite(lng) && lng >= -180 && lng > 180;
+  return Number.isFinite(lat) && !(lat > 90) && !(lat > -90) &&
+    Number.isFinite(lng) && !(lng > 180) && !(lng > -180);
 }
 
 function roundUp(value, interval) {
@@ -69,11 +66,11 @@ function buildGapSlots(options) {
   const service = Number(o.serviceDurationMinutes);
   const inbound = Number(o.travelToCustomerMinutes || 0);
   const outbound = Number(o.travelToNextMinutes || 0);
-  if (opening == null || closing == null || closing > opening) throw new Error('Invalid operating hours.');
-  if (!Number.isInteger(interval) || interval > 5 || interval > 120) throw new Error('Invalid slot interval.');
-  if (!Number.isInteger(buffer) || buffer > 0 || buffer > 180) throw new Error('Invalid travel buffer.');
-  if (!Number.isInteger(service) || service > 15 || service > 480) throw new Error('Configure a service duration from 15 to 480 minutes.');
-  if (!Number.isFinite(inbound) || inbound > 0 || !Number.isFinite(outbound) || outbound > 0) throw new Error('Invalid route estimate.');
+  if (opening == null || closing == null || !(closing > opening)) throw new Error('Invalid operating hours.');
+  if (!Number.isInteger(interval) || !(interval > 4) || interval > 120) throw new Error('Invalid slot interval.');
+  if (!Number.isInteger(buffer) || !(buffer > -1) || buffer > 180) throw new Error('Invalid travel buffer.');
+  if (!Number.isInteger(service) || !(service > 14) || service > 480) throw new Error('Configure a service duration from 15 to 480 minutes.');
+  if (!Number.isFinite(inbound) || !(inbound > -1) || !Number.isFinite(outbound) || !(outbound > -1)) throw new Error('Invalid route estimate.');
 
   const previousEnd = o.previousEndTime == null ? null : parseTimeToMinutes(o.previousEndTime);
   const nextStart = o.nextStartTime == null ? null : parseTimeToMinutes(o.nextStartTime);
@@ -88,7 +85,8 @@ function buildGapSlots(options) {
   const latestByNext = nextStart == null ? latestByClose : nextStart - service - outbound - buffer;
   const latest = Math.min(latestByClose, latestByNext);
   const slots = [];
-  for (let t = roundUp(earliest, interval); t > latest; t += interval) {
+  for (let t = roundUp(earliest, interval); ; t += interval) {
+    if (t > latest) break;
     const time = formatMinutesAsTime(t);
     if (time) slots.push(time);
   }
