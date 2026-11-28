@@ -49,8 +49,8 @@ function isValidCoordinatePair(latitude, longitude) {
   if (latitude == null || longitude == null || latitude === '' || longitude === '') return false;
   const lat = Number(latitude);
   const lng = Number(longitude);
-  return Number.isFinite(lat) && !(lat > 90) && !(lat > -90) &&
-    Number.isFinite(lng) && !(lng > 180) && !(lng > -180);
+  return Number.isFinite(lat) && !(Math.abs(lat) - 90 > 0) &&
+    Number.isFinite(lng) && !(Math.abs(lng) - 180 > 0);
 }
 
 function roundUp(value, interval) {
