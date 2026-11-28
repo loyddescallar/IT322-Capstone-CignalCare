@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Archive, CalendarDays, CheckCircle2, ChevronDown, ChevronRight, Clock, Flag, History, Ticket, UserRound, Wrench, AlertTriangle } from 'lucide-react';
 import UserPageShell from '../../components/UserPageShell';
 import RequestTimeline from '../../components/RequestTimeline';
+import { hasRecordedTechnicianAppointment, hasUnrecordedTechnicianAppointment } from '../../utils/technicianAppointmentDisplay';
 import ticketApi from '../../api/ticketApi';
 import axiosClient from '../../api/axiosClient';
 
@@ -349,11 +350,12 @@ export default function UserTickets() {
                     <div className="mb-1 flex items-center gap-2">
                       <Wrench size={12} className="flex-shrink-0 text-blue-500" />
                       <span className={`rounded px-2 py-0.5 text-xs font-semibold ${TECH_BADGE[request.status] || 'bg-gray-100 text-gray-600'}`}>{request.status}</span>
+                      {hasUnrecordedTechnicianAppointment(request) && <span className="rounded bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">Appointment details not recorded</span>}
                     </div>
                     <p className="truncate text-sm font-semibold text-gray-800">{request.issueDescription}</p>
                     <div className="mt-1 flex flex-wrap items-center gap-3">
                       <p className="text-xs text-gray-400">Submitted: {new Date(request.created_at || '').toLocaleDateString('en-PH')}</p>
-                      {request.scheduled_start_local && ['Scheduled', 'Completed'].includes(request.status) ? (
+                      {hasRecordedTechnicianAppointment(request) ? (
                         <p className="flex items-center gap-1 text-xs font-semibold text-blue-700">
                           <CalendarDays size={12} />
                           {request.status === 'Completed' ? 'Completed appointment:' : 'Confirmed appointment:'}{' '}
@@ -361,7 +363,7 @@ export default function UserTickets() {
                         </p>
                       ) : (request.preferred_date_local || request.preferred_date) ? (
                         <p className="flex items-center gap-1 text-xs font-semibold text-amber-700">
-                          <CalendarDays size={12} /> Preferred schedule (awaiting confirmation):{' '}
+                          <CalendarDays size={12} /> {hasUnrecordedTechnicianAppointment(request) ? 'Preferred date (not a confirmed appointment):' : 'Preferred schedule (awaiting confirmation):'}{' '}
                           {String(request.preferred_date_local || request.preferred_date).slice(0, 10)}
                           {request.preferred_time ? ` ${String(request.preferred_time).slice(0, 5)}` : ''}
                         </p>

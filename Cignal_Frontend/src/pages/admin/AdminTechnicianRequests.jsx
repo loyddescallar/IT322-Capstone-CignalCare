@@ -5,6 +5,7 @@ import axiosClient from '../../api/axiosClient';
 import customerApi from '../../api/customerApi';
 import { matchesAdminLocation, technicianLocationKpis } from '../../utils/adminKpiLocation';
 import AdminTechnicianSchedule from './AdminTechnicianSchedule';
+import { hasRecordedTechnicianAppointment, hasUnrecordedTechnicianAppointment } from '../../utils/technicianAppointmentDisplay';
 
 const STATUSES=['Submitted','Under Review','Scheduled','Completed','Cancelled'];
 const LOCATIONS=['Balayan','Calaca','Lian','Calatagan','Nasugbu','Lemery','Tuy'];
@@ -133,7 +134,12 @@ export default function AdminTechnicianRequests() {
                 <td className="py-2 px-3"><button onClick={()=>navigateToCustomer(r.accountNumber)} className="font-mono text-gray-600 hover:text-[#cc0000] hover:underline">{r.accountNumber}</button></td>
                 <td className="py-2 px-3 text-gray-600">{r.contactName}</td>
                 <td className="py-2 px-3"><div className="flex items-center gap-1"><MapPin size={10} className="text-gray-400"/><span className="text-gray-500">{r.location||'—'}</span></div></td>
-                <td className="py-2 px-3 text-gray-500">{r.preferred_date?`${dateInputValue(r.preferred_date_local || r.preferred_date)} ${timeInputValue(r.preferred_time)}`:'—'}{r.scheduled_start_local&&<span className="mt-1 block font-semibold text-blue-700">Confirmed: {String(r.scheduled_start_local).slice(11,16)}</span>}</td>
+                <td className="py-2 px-3 text-gray-500">
+                  {hasRecordedTechnicianAppointment(r) ? <span className="block font-semibold text-blue-700">Confirmed: {String(r.scheduled_start_local).slice(0, 16)}</span> : null}
+                  {r.preferred_date && !hasRecordedTechnicianAppointment(r) ? <span className="block">Preferred: {dateInputValue(r.preferred_date_local || r.preferred_date)} {timeInputValue(r.preferred_time)}</span> : null}
+                  {hasUnrecordedTechnicianAppointment(r) && <span className="mt-1 block text-[10px] font-semibold text-amber-700">Appointment details not recorded</span>}
+                  {!r.preferred_date && !hasRecordedTechnicianAppointment(r) && !hasUnrecordedTechnicianAppointment(r) && '—'}
+                </td>
                 <td className="py-2 px-3">{r.screen_photo_url?<button onClick={()=>setPhotoModal({url:r.screen_photo_url,label:'TV Screen Photo'})} className="inline-flex items-center gap-1 rounded-lg bg-purple-50 px-2 py-1 text-xs font-semibold text-purple-600 hover:bg-purple-100"><Image size={11}/>View</button>:<span className="text-gray-300">None</span>}</td>
                 <td className="py-2 px-3 text-gray-500">{r.technician_name||<span className="text-gray-300">Unassigned</span>}</td>
                 <td className="py-2 px-3"><span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${s.badge}`}>{displayStatus}</span></td>
@@ -154,7 +160,8 @@ export default function AdminTechnicianRequests() {
                 {selected.location&&<div className="flex items-center gap-2"><MapPin size={12} className="text-gray-400"/><p className="text-xs text-gray-600">{selected.location}</p></div>}
                 {(selected.service_address||selected.subscriber_address)&&<div className="rounded-lg border border-gray-200 bg-white px-3 py-2"><p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">{selected.service_address?'Service Address':'Account Address · Legacy Request'}</p><p className="mt-1 break-words text-xs leading-5 text-gray-700">{selected.service_address||selected.subscriber_address}</p></div>}
                 {selected.latitude!=null&&selected.longitude!=null&&<div className="rounded-lg border border-gray-200 bg-white px-3 py-2"><div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">Exact Service Pin</p><p className="mt-1 break-all font-mono text-[11px] text-gray-600">{Number(selected.latitude).toFixed(6)}, {Number(selected.longitude).toFixed(6)}</p></div><a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${selected.latitude},${selected.longitude}`)}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-gray-900 px-3 py-2 text-xs font-semibold text-white hover:bg-black"><ExternalLink size={12}/> Open in Google Maps</a></div></div>}
-                {selected.preferred_date&&<div className="flex items-center gap-2"><Calendar size={12} className="text-gray-400"/><p className="text-xs text-gray-600">{dateInputValue(selected.preferred_date_local || selected.preferred_date)} {timeInputValue(selected.preferred_time)}</p></div>}
+                {selected.preferred_date&&<div className="flex items-center gap-2"><Calendar size={12} className="text-gray-400"/><p className="text-xs text-gray-600">Preferred: {dateInputValue(selected.preferred_date_local || selected.preferred_date)} {timeInputValue(selected.preferred_time)}</p></div>}
+                {hasUnrecordedTechnicianAppointment(selected) && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">Appointment details not recorded for this {selected.status.toLowerCase()} request. A preferred date is not a confirmed appointment.</p>}
                 {(selected.source||selected.screen_issue)&&<div className="rounded-lg border border-red-100 bg-red-50 px-3 py-2"><p className="text-xs font-bold text-red-700">{sourceLabel(selected.source)}</p>{selected.screen_issue&&<p className="mt-1 text-xs text-red-600">TV issue: {selected.screen_issue}</p>}</div>}
                 {selected.screen_photo_url&&<button onClick={()=>setPhotoModal({url:selected.screen_photo_url,label:'TV Screen Photo'})} className="inline-flex items-center gap-1 rounded-lg bg-purple-50 px-3 py-2 text-xs font-semibold text-purple-600 hover:bg-purple-100"><Image size={12}/> View TV screen photo</button>}
               </div>
