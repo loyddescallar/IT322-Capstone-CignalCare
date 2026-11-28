@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import loadAdminApi from '../../api/loadAdminApi';
+import { sortChannelsByName } from '../../utils/channelSorting';
 import {
   CHANNEL_CATEGORIES,
   channelsToText,
@@ -180,11 +181,13 @@ export default function AdminPlans() {
     }
   }
 
-  const modalChannels = selectedPlan
-    ? channelCat === 'All'
-      ? selectedPlan.channelData || []
-      : (selectedPlan.channelData || []).filter((channel) => channel.category === channelCat)
-    : [];
+  const modalChannels = sortChannelsByName(
+    selectedPlan
+      ? channelCat === 'All'
+        ? selectedPlan.channelData || []
+        : (selectedPlan.channelData || []).filter((channel) => channel.category === channelCat)
+      : []
+  );
 
   const modalCategories = selectedPlan
     ? ['All', ...new Set((selectedPlan.channelData || []).map((channel) => channel.category || 'Others'))]

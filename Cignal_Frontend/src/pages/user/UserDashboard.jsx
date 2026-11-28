@@ -4,6 +4,7 @@ import UserLayout from '../../components/UserLayout';
 import axiosClient from '../../api/axiosClient';
 import useVisibleRefresh from '../../hooks/useVisibleRefresh';
 import { fallbackPlanList, normalizePlan } from '../../utils/planHelpers';
+import { sortChannelsByName } from '../../utils/channelSorting';
 import {
   CreditCardIcon, TvIcon, WifiIcon, StarIcon, FilmIcon,
   CpuChipIcon, PhoneIcon, BanknotesIcon, GlobeAltIcon,
@@ -101,9 +102,11 @@ export default function UserDashboard() {
     return()=>obs.disconnect();
   },[planList.length]);
 
-  const filteredChannels = selectedPlan && activeCategory!=='All'
-    ? selectedPlan.channelData.filter(ch=>ch.category===activeCategory)
-    : selectedPlan?.channelData||[];
+  const filteredChannels = sortChannelsByName(
+    selectedPlan && activeCategory !== 'All'
+      ? (selectedPlan.channelData || []).filter((ch) => ch.category === activeCategory)
+      : selectedPlan?.channelData || []
+  );
 
   const unread = notifications.filter(n=>!n.is_read).length;
   const subBannerColor = prepaid?.status==='active'?'from-green-600 to-green-500':prepaid?.status==='expiring'?'from-amber-500 to-amber-400':'from-red-700 to-[#cc0000]';
