@@ -11,7 +11,8 @@ const { notifySafely } = require('../utils/safeNotification');
 const { isAdmin, ownsAccount } = require('../utils/ownership');
 const { uploadImageMaybe, isUploadStorageError } = require('../utils/cloudinaryUpload');
 const { linkTechnicianIfActive } = require('../models/incidentModel');
-const { normalizePhilippineMobile } = require('../utils/technicianScheduling');
+const { normalizePhilippineMobile, isValidCalendarDate, manilaNow } = require('../utils/technicianScheduling');
+const { getWindow } = require('../utils/appointmentWindows');
 
 const ALLOWED_STATUS = ['Submitted', 'Under Review', 'Scheduled', 'Completed', 'Cancelled'];
 
@@ -26,6 +27,7 @@ async function createTechnicianRequest(req, res) {
       issueDescription,
       preferred_date,
       preferred_time,
+      preferred_window,
       source,
       screen_issue,
       screen_photo,
@@ -94,6 +96,15 @@ async function createTechnicianRequest(req, res) {
     }
     const serviceType = String(service_type || issueDescription.trim().match(/^\[([^\]]+)\]/)?.[1] || 'Other').trim();
 
+    // Use the existing preferred_time field as a window anchor for new
+    // requests. Legacy clients may still send an exact preferred time.
+    const chosenWindow = preferred_window == null || preferred_window === '' ? null : getWindow(preferred_window);
+    if (preferred_window != null && preferred_window !== '' && !chosenWindow) {
+      return res.status(400).json({ error: 'Choose Morning or Afternoon.' });
+    }
+    if (chosenWindow && (!isValidCalendarDate(preferred_date) || preferred_date < manilaNow().date)) {
+      return res.status(400).json({ error: 'Choose today or a future appointment date.' });
+    }
     const screenPhotoUrl = await uploadImageMaybe(screen_photo, 'cignalcare/technician/screens');
 
     const id = await createRequest({
@@ -104,7 +115,7 @@ async function createTechnicianRequest(req, res) {
       issueDescription: issueDescription.trim(),
       service_type: serviceType,
       preferred_date,
-      preferred_time,
+      preferred_time: chosenWindow ? chosenWindow.anchor : preferred_time,
       source: source || null,
       screen_issue: screen_issue || null,
       screen_photo_url: screenPhotoUrl || null,

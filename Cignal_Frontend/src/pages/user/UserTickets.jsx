@@ -4,6 +4,7 @@ import { Archive, CalendarDays, CheckCircle2, ChevronDown, ChevronRight, Clock, 
 import UserPageShell from '../../components/UserPageShell';
 import RequestTimeline from '../../components/RequestTimeline';
 import { hasRecordedTechnicianAppointment, hasUnrecordedTechnicianAppointment } from '../../utils/technicianAppointmentDisplay';
+import { confirmedWindowText, preferredRecordText, formatAppointmentTime } from '../../utils/appointmentWindows.mjs';
 import ticketApi from '../../api/ticketApi';
 import axiosClient from '../../api/axiosClient';
 
@@ -359,17 +360,18 @@ export default function UserTickets() {
                         <p className="flex items-center gap-1 text-xs font-semibold text-blue-700">
                           <CalendarDays size={12} />
                           {request.status === 'Completed' ? 'Completed appointment:' : 'Confirmed appointment:'}{' '}
-                          {String(request.scheduled_start_local).slice(0, 16)}
+                          {String(request.scheduled_start_local).slice(0,10)} · {confirmedWindowText(request.scheduled_start_local,request.scheduled_end_local)}
                         </p>
                       ) : (request.preferred_date_local || request.preferred_date) ? (
                         <p className="flex items-center gap-1 text-xs font-semibold text-amber-700">
                           <CalendarDays size={12} /> {hasUnrecordedTechnicianAppointment(request) ? 'Preferred date (not a confirmed appointment):' : 'Preferred schedule (awaiting confirmation):'}{' '}
                           {String(request.preferred_date_local || request.preferred_date).slice(0, 10)}
-                          {request.preferred_time ? ` ${String(request.preferred_time).slice(0, 5)}` : ''}
+                          {request.preferred_time ? ` · ${preferredRecordText(request.preferred_time)}` : ''}
                         </p>
                       ) : null}
                       {request.technician_name && <p className="flex items-center gap-1 text-xs text-gray-500"><UserRound size={12} /> {request.technician_name}</p>}
                     </div>
+                    {hasRecordedTechnicianAppointment(request)&&<details className="mt-2 text-xs text-gray-500"><summary className="cursor-pointer">Recorded appointment details</summary><p className="mt-1">Planned service start: {formatAppointmentTime(String(request.scheduled_start_local).slice(11,16))}. This is the recorded internal service start, not a guaranteed arrival minute.</p></details>}
                     {request.admin_note && <p className="mt-1 rounded-lg bg-gray-50 px-2 py-1 text-xs text-gray-500">Admin note: {request.admin_note}</p>}
                   </div>
                 </div>

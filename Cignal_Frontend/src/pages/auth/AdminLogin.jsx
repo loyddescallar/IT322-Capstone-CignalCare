@@ -280,6 +280,8 @@ export default function AdminLogin() {
                 </label>
               )}
 
+              {!trustedDeviceAvailable && <p className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-xs leading-5 text-white/65">Trusted-device verification is not available for this login. Continue with your verification code. Contact the system administrator if device trust should be enabled.</p>}
+
               {twoFactorMethod === 'totp' ? (
                 <>
                   <p className="text-xs leading-5 text-white/50">Open your authenticator app and enter the current 6-digit CignalCare+ code.</p>

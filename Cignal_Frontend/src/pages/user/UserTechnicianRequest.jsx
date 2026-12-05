@@ -1,10 +1,11 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { CalendarClock, CheckCircle2, Info, MapPin, PhoneCall, ShieldCheck, Upload, Wrench, X } from 'lucide-react';
 import UserPageShell from '../../components/UserPageShell';
 import axiosClient from '../../api/axiosClient';
 import LocationPinPicker from '../../components/LocationPinPicker';
 import SubscriberAvailabilityCalendar from '../../components/SubscriberAvailabilityCalendar';
+import { WINDOWS, getWindow } from '../../utils/appointmentWindows.mjs';
 import { normalizePhilippineMobile, samePhilippineMobile } from '../../utils/philippineMobile';
 
 const MAX_ATTACHMENT_MB = 5;
@@ -27,18 +28,20 @@ export default function UserTechnicianRequest() {
   const location = useLocation();
   const prefill = location.state || {};
   const user = JSON.parse(localStorage.getItem('user') || '{}');
+  const savedMobile = normalizePhilippineMobile(user.phone) || normalizePhilippineMobile(user.recovery_phone) || '';
+  const [showAltContact, setShowAltContact] = useState(false);
   const fileInputRef = useRef(null);
   const initialFiles = prefill.prefillScreenPhotoFile ? [prefill.prefillScreenPhotoFile] : [];
 
   const [form, setForm] = useState({
     contactName:     user.accountName || '',
-    contactPhone:    '', // Require an explicitly entered contact; the saved profile may be outdated.
+    contactPhone:    savedMobile, // Editable request contact; ask subscriber to confirm it is current.
     altContact:      '',
     address:         user.address || '',
     landmark:        '',
     serviceType:     SERVICES.includes(prefill.prefillServiceType) ? prefill.prefillServiceType : 'Signal / Dish Repair',
     preferredDate:   '',
-    preferredTime:   '',
+    preferredWindow: '',
     issueDescription:prefill.prefillIssueDescription || '',
   });
   const [files,   setFiles]   = useState(initialFiles);
@@ -48,6 +51,7 @@ export default function UserTechnicianRequest() {
   const [success, setSuccess] = useState(false);
   const [submittedContactPhone, setSubmittedContactPhone] = useState('');
   const [availableSlots, setAvailableSlots] = useState([]);
+  const [checkedWindows, setCheckedWindows] = useState(false);
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
   const [availabilityMessage, setAvailabilityMessage] = useState('');
   const [availabilityError, setAvailabilityError] = useState('');
@@ -57,20 +61,22 @@ export default function UserTechnicianRequest() {
     setForm(p => ({
       ...p,
       [e.target.name]: e.target.value,
-      ...(['preferredDate', 'serviceType', 'address'].includes(e.target.name) ? { preferredTime: '' } : {}),
+      ...(['preferredDate', 'serviceType', 'address'].includes(e.target.name) ? { preferredWindow: '' } : {}),
     }));
-    availabilityCheckRef.current += 1;
-    setAvailabilityLoading(false);
-    setAvailableSlots([]);
-    setAvailabilityMessage('');
-    setAvailabilityError('');
+    if (['preferredDate', 'serviceType', 'address'].includes(e.target.name)) {
+      availabilityCheckRef.current += 1;
+      setAvailabilityLoading(false);
+      setAvailableSlots([]); setCheckedWindows(false);
+      setAvailabilityMessage('');
+      setAvailabilityError('');
+    }
   };
 
   const chooseCalendarDate = (date) => {
     availabilityCheckRef.current += 1;
     setAvailabilityLoading(false);
-    setForm((previous) => ({ ...previous, preferredDate: date, preferredTime: '' }));
-    setAvailableSlots([]);
+    setForm((previous) => ({ ...previous, preferredDate: date, preferredWindow: '' }));
+    setAvailableSlots([]); setCheckedWindows(false);
     setAvailabilityMessage('');
     setAvailabilityError('');
   };
@@ -87,21 +93,31 @@ export default function UserTechnicianRequest() {
       if (locationPin) { params.latitude = locationPin.latitude; params.longitude = locationPin.longitude; }
       const response = await axiosClient.get('/technicians/availability', { params });
       if (requestId !== availabilityCheckRef.current) return;
-      const slots = response.data?.slots || [];
-      setAvailableSlots(slots);
+      const windows = response.data?.appointmentWindows || [];
+      const slots = windows.filter(w=>w.available).map(w=>w.id);
+      setAvailableSlots(slots); setCheckedWindows(true);
+      setForm(p=>({...p,preferredWindow:slots.includes(p.preferredWindow)?p.preferredWindow:''}));
       let message = '';
       if (response.data?.reason === 'blocked') message = `This date is unavailable: ${response.data.blockedReason || 'blocked date'}.`;
       else if (response.data?.reason === 'capacity') message = 'Daily technician capacity has been reached for this date.';
       else if (response.data?.reason === 'past') message = 'Choose today or a future date.';
-      else if (slots.length === 0) message = 'No suggested slots are available. Choose another date or submit your preferred time for review.';
-      else message = `${slots.length} suggested time slot(s) available. The final appointment is confirmed by the administrator.`;
+      else if (slots.length === 0) message = 'No appointment windows currently fit. Choose another date or submit without a preferred window for staff review.';
+      else message = `${slots.length} potential appointment window(s). The final appointment is confirmed by the administrator.`;
       setAvailabilityMessage(response.data?.routeEstimateWarning ? `${message} ${response.data.routeEstimateWarning}` : message);
     } catch (error) {
       if (requestId !== availabilityCheckRef.current) return;
-      setAvailableSlots([]);
-      setAvailabilityError(error.response?.data?.error || 'Availability suggestions could not be loaded. You may still submit your preferred time for review.');
+      setAvailableSlots([]); setCheckedWindows(false);
+      setAvailabilityError(error.response?.data?.error || 'Availability could not be checked. You may still submit a preference for staff review.');
     } finally { if (requestId === availabilityCheckRef.current) setAvailabilityLoading(false); }
   };
+
+  // Check automatically once a date and service location are provided.
+  // Debounce edits and ignore stale results; the refresh button remains available.
+  useEffect(() => {
+    if (!form.preferredDate || (!form.address.trim() && !locationPin)) return;
+    const timer = setTimeout(() => { checkAvailability(); }, 700);
+    return () => { clearTimeout(timer); availabilityCheckRef.current += 1; };
+  }, [form.preferredDate, form.serviceType, form.address, locationPin?.latitude, locationPin?.longitude]);
 
   const addFiles = e => {
     const selected = Array.from(e.target.files || [])[0];
@@ -130,6 +146,7 @@ export default function UserTechnicianRequest() {
     else if (samePhilippineMobile(form.contactPhone, form.altContact)) e.altContact = 'Alternative mobile number must be different from the primary number.';
     if (!form.address.trim())          e.address          = 'Service address is required.';
     if (!form.issueDescription.trim()) e.issueDescription = 'Issue description is required.';
+    if (form.preferredWindow && !form.preferredDate) e.preferredDate = 'Choose a preferred date.';
     return e;
   };
 
@@ -152,7 +169,7 @@ export default function UserTechnicianRequest() {
         altContact:       submittedAltContact,
         issueDescription: `[${form.serviceType}] ${form.issueDescription.trim()}${submittedAltContact?` | Alt: ${submittedAltContact}`:''}${form.landmark?` | Landmark: ${form.landmark}`:''}`,
         preferred_date:   form.preferredDate || null,
-        preferred_time:   form.preferredTime || null,
+        preferred_window: form.preferredWindow || null,
         source:           prefill.source || null,
         screen_issue:     prefill.prefillScreenIssue || '',
         screen_photo:     screenPhotoBase64,
@@ -219,14 +236,17 @@ export default function UserTechnicianRequest() {
                   <div>
                     <label className="mb-2 block text-xs font-semibold text-slate-600">Phone Number *</label>
                     <input name="contactPhone" value={form.contactPhone} onChange={hc} type="tel" autoComplete="tel" placeholder="09XXXXXXXXX or +639XXXXXXXXX" className={`w-full rounded-xl border px-4 py-3 text-sm outline-none transition focus:border-[#cc0000] focus:ring-4 focus:ring-red-100 ${errors.contactPhone ? 'border-red-400' : 'border-slate-200'}`} />
-                    <p className="mt-1 text-xs text-slate-500">Enter a Philippine mobile number (09XXXXXXXXX or +639XXXXXXXXX). Your account profile will not be changed.</p>
+                    <p className="mt-1 text-xs text-slate-500">Confirm or update your current mobile number (09XXXXXXXXX or +639XXXXXXXXX). This does not change your profile.</p>
                     {errors.contactPhone && <p className="mt-1 text-xs text-red-600">{errors.contactPhone}</p>}
                   </div>
+                  {showAltContact ? (
                   <div className="md:col-span-2">
                     <label className="mb-2 block text-xs font-semibold text-slate-600">Alternative Contact <span className="font-normal text-slate-400">(optional)</span></label>
-                    <input name="altContact" value={form.altContact} onChange={hc} placeholder="09XXXXXXXXX or +639XXXXXXXXX" className={`w-full rounded-xl border px-4 py-3 text-sm outline-none transition focus:border-[#cc0000] focus:ring-4 focus:ring-red-100 ${errors.altContact ? 'border-red-400' : 'border-slate-200'}`} />
+                    <input name="altContact" type="tel" autoComplete="tel" value={form.altContact} onChange={hc} placeholder="09XXXXXXXXX or +639XXXXXXXXX" className={`w-full rounded-xl border px-4 py-3 text-sm outline-none transition focus:border-[#cc0000] focus:ring-4 focus:ring-red-100 ${errors.altContact ? 'border-red-400' : 'border-slate-200'}`} />
                     {errors.altContact && <p className="mt-1 text-xs text-red-600">{errors.altContact}</p>}
                   </div>
+                  ) : null}
+                  <button type="button" onClick={() => { if (showAltContact) { setForm(p => ({ ...p, altContact: '' })); setErrors(p => ({ ...p, altContact: undefined })); } setShowAltContact(v => !v); }} className="justify-self-start text-xs font-semibold text-[#cc0000] hover:underline">{showAltContact ? 'Remove alternative number' : '+ Add alternative number (optional)'}</button>
                 </div>
               </section>
 
@@ -250,8 +270,8 @@ export default function UserTechnicianRequest() {
                       setLocationPin(pin);
                       availabilityCheckRef.current += 1;
                       setAvailabilityLoading(false);
-                      setForm((previous) => ({ ...previous, preferredTime: '' }));
-                      setAvailableSlots([]);
+                      setForm((previous) => ({ ...previous, preferredWindow: '' }));
+                      setAvailableSlots([]); setCheckedWindows(false);
                       setAvailabilityMessage('');
                       setAvailabilityError('');
                     }} />
@@ -274,14 +294,10 @@ export default function UserTechnicianRequest() {
                       {SERVICES.map((service) => <option key={service}>{service}</option>)}
                     </select>
                   </div>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
                     <div>
                       <label className="mb-2 block text-xs font-semibold text-slate-600">Preferred Date</label>
                       <input type="date" name="preferredDate" value={form.preferredDate} onChange={hc} className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none transition focus:border-[#cc0000] focus:ring-4 focus:ring-red-100" />
-                    </div>
-                    <div>
-                      <label className="mb-2 block text-xs font-semibold text-slate-600">Preferred Time</label>
-                      <input type="time" name="preferredTime" value={form.preferredTime} onChange={hc} className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none transition focus:border-[#cc0000] focus:ring-4 focus:ring-red-100" />
                     </div>
                   </div>
                   <div className="md:col-span-2">
@@ -293,12 +309,14 @@ export default function UserTechnicianRequest() {
                   </div>
                   <div className="md:col-span-2 rounded-xl border border-blue-100 bg-blue-50/60 p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs font-semibold text-blue-800">Suggested available times</p>
+                      <p className="text-xs font-semibold text-blue-800">Preferred appointment window (optional)</p>
                       <button type="button" onClick={checkAvailability} disabled={availabilityLoading} className="rounded-lg bg-blue-700 px-3 py-2 text-[11px] font-bold text-white hover:bg-blue-800 disabled:opacity-60">{availabilityLoading ? 'Checking…' : 'Check availability'}</button>
                     </div>
                     {availabilityMessage && <p className="mt-2 text-[11px] text-blue-700">{availabilityMessage}</p>}
                     {availabilityError && <p role="alert" className="mt-2 text-[11px] text-red-600">{availabilityError}</p>}
-                    {availableSlots.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{availableSlots.map((slot) => <button key={slot} type="button" onClick={() => setForm((previous) => ({ ...previous, preferredTime: slot }))} className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${form.preferredTime === slot ? 'border-[#cc0000] bg-red-50 text-[#cc0000]' : 'border-blue-200 bg-white text-blue-700 hover:border-blue-400'}`}>{slot}</button>)}</div>}
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">{WINDOWS.map(w=><button key={w.id} type="button" disabled={!form.preferredDate||availabilityLoading||(checkedWindows&&!availableSlots.includes(w.id))} aria-pressed={form.preferredWindow===w.id} onClick={()=>setForm(p=>({...p,preferredWindow:p.preferredWindow===w.id?'':w.id}))} className={`rounded-xl border p-3 text-left disabled:opacity-50 ${form.preferredWindow===w.id?'border-[#cc0000] bg-red-50':'border-blue-200 bg-white'}`}><span className="block text-sm font-bold">{w.title}</span><span className="mt-1 block text-xs text-slate-600">{w.label}</span><span className="mt-2 block text-[11px] text-slate-500">{checkedWindows?(availableSlots.includes(w.id)?'Potential opening':'Unavailable'):'Subject to confirmation'}</span></button>)}</div>
+                    <p className="mt-2 text-xs text-slate-500">Choose a preferred window or leave it blank for staff to arrange. Exact arrival times are not guaranteed.</p>
+                    {errors.preferredDate&&<p className="text-xs text-red-600">{errors.preferredDate}</p>}
                   </div>
                   <div className="md:col-span-2">
                     <label className="mb-2 block text-xs font-semibold text-slate-600">Issue Description *</label>
@@ -348,6 +366,7 @@ export default function UserTechnicianRequest() {
               <div className="flex justify-between gap-4"><dt className="text-slate-500">Account</dt><dd className="text-right font-semibold text-slate-800">{user.accountNumber || 'Not available'}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-slate-500">Service</dt><dd className="text-right font-semibold text-slate-800">{form.serviceType}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-slate-500">Preferred date</dt><dd className="text-right font-semibold text-slate-800">{form.preferredDate || 'To be confirmed'}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-slate-500">Preferred window</dt><dd className="text-right font-semibold text-slate-800">{getWindow(form.preferredWindow)?.label || 'To be arranged'}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-slate-500">Exact pin</dt><dd className="text-right font-semibold text-slate-800">{locationPin ? 'Selected' : 'Not selected'}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-slate-500">Attachments</dt><dd className="text-right font-semibold text-slate-800">{files.length}</dd></div>
             </dl>
@@ -356,7 +375,7 @@ export default function UserTechnicianRequest() {
           <div className="rounded-2xl border border-green-200 bg-green-50 p-5">
             <div className="flex gap-3">
               <ShieldCheck size={19} className="mt-0.5 flex-shrink-0 text-green-600" />
-              <div><p className="text-sm font-bold text-green-800">Schedule confirmation</p><p className="mt-1 text-xs leading-5 text-green-700">The preferred date and time are requests only. A representative will confirm availability through your phone number.</p></div>
+              <div><p className="text-sm font-bold text-green-800">Schedule confirmation</p><p className="mt-1 text-xs leading-5 text-green-700">The preferred date and appointment window are requests only. A representative will confirm availability through your phone number.</p></div>
             </div>
           </div>
         </aside>
@@ -370,7 +389,7 @@ export default function UserTechnicianRequest() {
             <p className="mb-6 text-sm leading-6 text-slate-500">Our team will contact <strong>{submittedContactPhone}</strong> to confirm the technician schedule.</p>
             <div className="flex flex-col gap-2">
               <button onClick={() => navigate('/user/tickets')} className="w-full rounded-xl bg-[#cc0000] py-3 font-semibold text-white hover:bg-red-700">View My Tickets</button>
-              <button onClick={() => { setSuccess(false); setForm({ contactName:user.accountName||'', contactPhone:'', altContact:'', address:user.address||'', landmark:'', serviceType:'Signal / Dish Repair', preferredDate:'', preferredTime:'', issueDescription:'' }); setFiles([]); setLocationPin(null); }} className="w-full rounded-xl border border-slate-200 py-3 text-sm text-slate-600 hover:bg-slate-50">Submit Another Request</button>
+              <button onClick={() => { setSuccess(false); setShowAltContact(false); setErrors({}); setForm({ contactName:user.accountName||'', contactPhone:savedMobile, altContact:'', address:user.address||'', landmark:'', serviceType:'Signal / Dish Repair', preferredDate:'', preferredWindow:'', issueDescription:'' }); setFiles([]); setLocationPin(null); }} className="w-full rounded-xl border border-slate-200 py-3 text-sm text-slate-600 hover:bg-slate-50">Submit Another Request</button>
             </div>
           </div>
         </div>

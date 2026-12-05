@@ -16,6 +16,7 @@ const {
   summarizeRouteEstimates,
 } = require('../utils/technicianScheduling');
 const { estimateRoute } = require('../services/technicianRoutingService');
+const { WINDOWS, getWindow, windowForService, slotsForWindow } = require('../utils/appointmentWindows');
 const { buildSubscriberCalendarDays } = require('../utils/subscriberScheduleCalendar');
 
 const DEFAULT_DURATIONS = Object.freeze({
@@ -275,6 +276,7 @@ async function computeAvailability(options, executor = pool, snapshot = null) {
     : (String(options.address || '').trim() ? { address: String(options.address).trim() } : null);
   const office = officePoint(settings);
   const allSlots = new Set();
+  const slotDetails = Object.create(null);
   let routeLegsExpected = 0;
   let routeLegsSucceeded = 0;
   const earliestAllowedTime = date === today.date
@@ -300,25 +302,50 @@ async function computeAvailability(options, executor = pool, snapshot = null) {
     if (inbound) routeLegsSucceeded += 1;
     if (outbound) routeLegsSucceeded += 1;
 
+    // No route estimate is not zero travel. Use a provisional minimum per
+    // missing leg, in addition to the normal configured gap buffer.
+    const fallbackMinutes = Math.max(30, Number(settings.travel_buffer_minutes || 0));
     const gapSlots = buildGapSlots({
       openingTime: settings.opening_time,
       closingTime: settings.closing_time,
       slotIntervalMinutes: Number(settings.slot_interval_minutes || 30),
       travelBufferMinutes: Number(settings.travel_buffer_minutes || 0),
       serviceDurationMinutes: duration,
-      travelToCustomerMinutes: inbound?.durationMinutes || 0,
-      travelToNextMinutes: outbound?.durationMinutes || 0,
+      travelToCustomerMinutes: inbound?.durationMinutes ?? fallbackMinutes,
+      travelToNextMinutes: outbound?.durationMinutes ?? fallbackMinutes,
       previousEndTime: previous ? timePart(previous.scheduled_end_local) : null,
       nextStartTime: next ? timePart(next.scheduled_start_local) : null,
       earliestAllowedTime,
     });
-    for (const slot of gapSlots) allSlots.add(slot);
+    for (const slot of gapSlots) {
+      // Lunch is unavailable for service; the complete service must fit one window.
+      if (!windowForService(slot, duration)) continue;
+      allSlots.add(slot);
+      if (options.includeSlotDetails && !slotDetails[slot]) {
+        const gapSummary = summarizeRouteEstimates(settings.routing_provider === 'osrm' ? 2 : 0, Number(Boolean(inbound)) + Number(Boolean(outbound)), settings.routing_provider);
+        slotDetails[slot] = {
+          inboundMinutes: inbound?.durationMinutes ?? null,
+          provisionalInboundMinutes: inbound ? null : fallbackMinutes,
+          provisionalOutboundMinutes: outbound ? null : fallbackMinutes,
+          inboundDistanceKm: inbound?.distanceKm ?? null,
+          outboundMinutes: outbound?.durationMinutes ?? null,
+          outboundDistanceKm: outbound?.distanceKm ?? null,
+          inboundBufferMinutes: previous ? Number(settings.travel_buffer_minutes || 0) : 0,
+          outboundBufferMinutes: Number(settings.travel_buffer_minutes || 0),
+          serviceDurationMinutes: duration,
+          routeEstimateStatus: gapSummary.routeEstimateStatus,
+          routeEstimateWarning: gapSummary.routeEstimateWarning,
+        };
+      }
+    }
   }
 
   const routeSummary = summarizeRouteEstimates(routeLegsExpected, routeLegsSucceeded, settings.routing_provider);
   return {
     ...base,
     slots: Array.from(allSlots).sort((a, b) => parseTimeToMinutes(a) - parseTimeToMinutes(b)),
+    appointmentWindows: WINDOWS.map(w => ({ id: w.id, available: slotsForWindow(Array.from(allSlots), w.id, duration).length > 0 })),
+    ...(options.includeSlotDetails ? { slotDetails } : {}),
     reason: null,
     ...routeSummary,
     routeEstimateAvailable: routeSummary.routeEstimateStatus === 'complete',
@@ -559,7 +586,7 @@ function scheduleError(message, code) {
   return error;
 }
 
-async function scheduleRequest({ requestId, date, time, technicianName, adminNote, overrideReason, adminId, reschedule = false }) {
+async function scheduleRequest({ requestId, date, time, technicianName, adminNote, overrideReason, adminId, reschedule = false, appointmentWindow }) {
   await assertReady();
   const normalizedDate = String(date || '').trim();
   const rawTime = String(time || '').trim();
@@ -595,6 +622,10 @@ async function scheduleRequest({ requestId, date, time, technicianName, adminNot
   const opening = parseTimeToMinutes(settings.opening_time);
   const closing = parseTimeToMinutes(settings.closing_time);
   const endMinutes = startMinutes + duration;
+  const selectedWindow = windowForService(normalizedTime, duration);
+  if (!selectedWindow || (appointmentWindow != null && (!getWindow(appointmentWindow) || selectedWindow.id !== appointmentWindow))) {
+    throw scheduleError('The complete service must fit the selected morning or afternoon window. Choose another available window.', 'SCHEDULE_NOT_AVAILABLE');
+  }
   if (startMinutes < opening || endMinutes > closing || endMinutes > 1439) {
     throw scheduleError(`The appointment must fit within ${timePart(settings.opening_time)}–${timePart(settings.closing_time)}.`, 'SCHEDULE_OUTSIDE_HOURS');
   }
@@ -632,6 +663,10 @@ async function scheduleRequest({ requestId, date, time, technicianName, adminNot
   if (availability.reason === 'past') throw scheduleError('Choose a future appointment date.', 'SCHEDULE_INVALID');
 
   const slotAvailable = availability.slots.includes(normalizedTime);
+  // Window confirmations cannot bypass the actual suggested time grid, even with a travel-review reason.
+  if (appointmentWindow != null && !slotAvailable) {
+    throw scheduleError('The suggested time is no longer available. Refresh the window and try again.', 'SCHEDULE_STALE');
+  }
   if (!slotAvailable && !reason) {
     throw scheduleError('The selected time is outside the available travel and service gaps. Add an override reason to approve this travel-gap exception.', 'SCHEDULE_NOT_AVAILABLE');
   }
@@ -649,6 +684,28 @@ async function scheduleRequest({ requestId, date, time, technicianName, adminNot
     Number(Boolean(inbound)) + Number(Boolean(outbound)),
     settings.routing_provider
   );
+  // Buffer-only slots are provisional, not measured travel estimates. Retain
+  // the existing override audit field for an explicit operator review.
+  if (routeSummary.routeEstimateStatus !== 'complete' && !reason) {
+    throw scheduleError('Travel estimates are incomplete or unavailable. Review the route manually and record a review reason before confirming.', 'SCHEDULE_NOT_AVAILABLE');
+  }
+  if (appointmentWindow != null) {
+    const fallbackMinutes = Math.max(30, Number(settings.travel_buffer_minutes || 0));
+    const latestGap = buildGapSlots({
+      openingTime: settings.opening_time,
+      closingTime: settings.closing_time,
+      slotIntervalMinutes: Number(settings.slot_interval_minutes || 30),
+      travelBufferMinutes: Number(settings.travel_buffer_minutes || 0),
+      serviceDurationMinutes: duration,
+      travelToCustomerMinutes: inbound?.durationMinutes ?? fallbackMinutes,
+      travelToNextMinutes: outbound?.durationMinutes ?? fallbackMinutes,
+      previousEndTime: previous ? timePart(previous.scheduled_end_local) : null,
+      nextStartTime: next ? timePart(next.scheduled_start_local) : null,
+    });
+    if (!latestGap.includes(normalizedTime)) {
+      throw scheduleError('Travel requirements changed. Refresh the available windows before confirming.', 'SCHEDULE_STALE');
+    }
+  }
   const routeDistance = (inbound?.distanceKm || 0) + (outbound?.distanceKm || 0);
   const endTime = formatMinutesAsTime(endMinutes);
   const startDateTime = `${normalizedDate} ${normalizedTime}:00`;
@@ -726,6 +783,8 @@ async function scheduleRequest({ requestId, date, time, technicianName, adminNot
       date: normalizedDate,
       startTime: normalizedTime,
       endTime,
+      appointmentWindow: selectedWindow.id,
+      appointmentWindowLabel: selectedWindow.label,
       serviceType,
       serviceDurationMinutes: duration,
       technicianName: String(technicianName || '').trim() || lockedRequest.technician_name || null,

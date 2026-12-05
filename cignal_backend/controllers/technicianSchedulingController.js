@@ -59,6 +59,7 @@ async function getTechnicianAvailability(req, res) {
       latitude,
       longitude,
       excludeRequestId: isAdmin(req) ? (req.query.exclude_request_id || null) : null,
+      includeSlotDetails: isAdmin(req), // Do not expose neighboring-stop estimates to subscribers.
     });
     return res.json(result);
   } catch (error) {
@@ -131,13 +132,14 @@ async function scheduleTechnicianRequest(req, res) {
       overrideReason: req.body?.override_reason,
       adminId: req.user.id,
       reschedule: req.body?.reschedule === true,
+      appointmentWindow: req.body?.appointment_window,
     });
 
     await notifySafely('CONFIRM TECHNICIAN SCHEDULE', () => createNotification({
       user_id: request.user_id,
       account_number: request.accountNumber,
       type: 'technician_status',
-      message: `Your technician request #${request.id} ${schedule.rescheduled ? 'has been rescheduled' : 'is scheduled'} for ${schedule.date} at ${schedule.startTime}.${schedule.technicianName ? ` Assigned technician: ${schedule.technicianName}.` : ''}`,
+      message: `Your technician request #${request.id} ${schedule.rescheduled ? 'has been rescheduled' : 'is scheduled'} for ${schedule.date}, ${schedule.appointmentWindowLabel}.${schedule.technicianName ? ` Assigned technician: ${schedule.technicianName}.` : ''}`,
     }));
 
     return res.json({ message: 'Technician appointment confirmed.', schedule });

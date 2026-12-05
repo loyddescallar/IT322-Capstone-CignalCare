@@ -71,7 +71,7 @@ function summarizeRouteEstimates(expectedLegs, successfulLegs, provider = 'osrm'
     return {
       routeProvider: 'buffer_only',
       routeEstimateStatus: 'buffer_only',
-      routeEstimateWarning: 'Routing is disabled. Availability uses the configured travel buffer only.',
+      routeEstimateWarning: 'Routing is disabled. Suggested times include provisional travel allowance; manual travel review is required.',
     };
   }
   if (expected > 0 && successful === expected) {
@@ -81,13 +81,13 @@ function summarizeRouteEstimates(expectedLegs, successfulLegs, provider = 'osrm'
     return {
       routeProvider: 'partial_osrm',
       routeEstimateStatus: 'partial',
-      routeEstimateWarning: 'Some route estimates are unavailable. Failed route legs use the configured travel buffer only.',
+      routeEstimateWarning: 'Some route estimates are unavailable. Missing legs use provisional travel allowance; manual review is required.',
     };
   }
   return {
     routeProvider: 'buffer_only',
     routeEstimateStatus: 'unavailable',
-    routeEstimateWarning: 'Route estimates are unavailable. Availability uses the configured travel buffer only; verify the service location before confirmation.',
+    routeEstimateWarning: 'Route estimates are unavailable. Suggested times include provisional travel allowance; verify the route before confirmation.',
   };
 }
 

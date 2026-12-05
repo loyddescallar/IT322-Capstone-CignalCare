@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { formatAppointmentTime } from '../../utils/appointmentWindows.mjs';
 import { CalendarDays, ChevronLeft, ChevronRight, Clock, MapPin, Save, ShieldCheck, Trash2, Ban } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
+import LocationPinPicker from '../../components/LocationPinPicker';
 
 const SERVICE_TYPES = [
   'Signal / Dish Repair', 'Dish Realignment', 'Cable Replacement',
@@ -33,6 +35,7 @@ export default function AdminTechnicianSchedule() {
   const [month, setMonth] = useState(todayMonth());
   const [selectedDate, setSelectedDate] = useState(todayDate());
   const [settings, setSettings] = useState(blankSettings());
+  const [showDispatchMap, setShowDispatchMap] = useState(false);
   const [durations, setDurations] = useState(DEFAULT_DURATIONS);
   const [appointments, setAppointments] = useState([]);
   const [blocks, setBlocks] = useState([]);
@@ -95,6 +98,7 @@ export default function AdminTechnicianSchedule() {
     const date = new Date(year, monthNumber - 1 + amount, 1);
     setMonth(`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`);
   };
+  const clockOptions = (current) => [...new Set([...Array.from({length:288}, (_,i)=>`${String(Math.floor(i/12)).padStart(2,'0')}:${String((i%12)*5).padStart(2,'0')}`), String(current||'').slice(0,5)])].filter(Boolean).sort();
   const updateSetting = (event) => setSettings((previous) => ({ ...previous, [event.target.name]: event.target.value }));
 
   const saveSettings = async (event) => {
@@ -158,7 +162,7 @@ export default function AdminTechnicianSchedule() {
     <div className="space-y-5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div><h2 className="text-lg font-bold text-gray-800">Technician Schedule</h2><p className="mt-1 text-xs text-gray-500">Confirmed field appointments, operating hours, service durations, and unavailable dates.</p></div>
-        <div className="rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-700"><Clock size={14} className="mr-1 inline"/> {settings.opening_time}–{settings.closing_time} · {settings.daily_capacity} appointments/day</div>
+        <div className="rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-700"><Clock size={14} className="mr-1 inline"/> {formatAppointmentTime(settings.opening_time)} – {formatAppointmentTime(settings.closing_time)} · {settings.daily_capacity} appointments/day</div>
       </div>
 
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
@@ -193,25 +197,35 @@ export default function AdminTechnicianSchedule() {
           <div className="mb-4 flex items-center gap-2"><CalendarDays size={17} className="text-[#cc0000]"/><div><h3 className="text-sm font-bold text-gray-800">{dateLabel(selectedDate)}</h3><p className="text-xs text-gray-500">{selectedAppointments.length} scheduled/completed appointment(s)</p></div></div>
           {selectedBlock && <div className="mb-3 flex items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3"><div className="flex gap-2"><Ban size={15} className="mt-0.5 text-amber-700"/><div><p className="text-xs font-bold text-amber-800">Unavailable date</p><p className="mt-1 text-xs text-amber-700">{selectedBlock.reason}</p></div></div><button type="button" onClick={() => removeBlock(selectedBlock.id)} className="rounded-lg p-1 text-amber-700 hover:bg-amber-100" title="Remove block"><Trash2 size={14}/></button></div>}
           {loading ? <p className="py-8 text-center text-xs text-gray-400">Loading appointments…</p> : selectedAppointments.length === 0 ? <p className="rounded-xl bg-gray-50 px-3 py-8 text-center text-xs text-gray-400">No confirmed appointments for this date.</p> : <div className="max-h-[420px] space-y-2 overflow-y-auto">
-            {selectedAppointments.map((item) => <div key={item.id} className="rounded-xl border border-gray-100 p-3"><div className="flex items-start justify-between gap-2"><p className="text-xs font-bold text-gray-800">{String(item.scheduled_start_local || '').slice(11,16)}–{String(item.scheduled_end_local || '').slice(11,16)}</p><span className="rounded-full bg-blue-50 px-2 py-0.5 text-[9px] font-bold text-blue-700">{item.status === 'Completed' ? 'Completed' : 'Scheduled'}</span></div><p className="mt-1 text-xs font-semibold text-gray-700">{item.contactName || item.accountNumber || `Request #${item.id}`}</p><p className="mt-0.5 text-[10px] text-gray-500">{item.service_type || 'Technician service'} · {item.technician_name || 'Technician not assigned'}</p><p className="mt-1 flex items-start gap-1 text-[10px] text-gray-500"><MapPin size={11} className="mt-0.5 shrink-0"/>{item.service_address || item.location || 'Address not available'}</p>{item.route_provider === 'partial_osrm' && <p className="mt-2 text-[10px] text-amber-700">Partial route estimate — configured travel buffer covers the unavailable route leg.</p>}{item.route_provider === 'buffer_only' && <p className="mt-2 text-[10px] text-amber-700">Route estimate unavailable — configured travel buffer was used.</p>}{item.latitude != null && item.longitude != null && <a className="mt-2 inline-block text-[10px] font-semibold text-blue-700 hover:underline" href={`https://www.google.com/maps/search/?api=1&query=${item.latitude},${item.longitude}`} target="_blank" rel="noreferrer">Open service pin</a>}</div>)}
+            {selectedAppointments.map((item) => <div key={item.id} className="rounded-xl border border-gray-100 p-3"><div className="flex items-start justify-between gap-2"><p className="text-xs font-bold text-gray-800">{formatAppointmentTime(String(item.scheduled_start_local || '').slice(11,16))} – {formatAppointmentTime(String(item.scheduled_end_local || '').slice(11,16))}</p><span className="rounded-full bg-blue-50 px-2 py-0.5 text-[9px] font-bold text-blue-700">{item.status === 'Completed' ? 'Completed' : 'Scheduled'}</span></div><p className="mt-1 text-xs font-semibold text-gray-700">{item.contactName || item.accountNumber || `Request #${item.id}`}</p><p className="mt-0.5 text-[10px] text-gray-500">{item.service_type || 'Technician service'} · {item.technician_name || 'Technician not assigned'}</p><p className="mt-1 flex items-start gap-1 text-[10px] text-gray-500"><MapPin size={11} className="mt-0.5 shrink-0"/>{item.service_address || item.location || 'Address not available'}</p>{item.route_provider === 'partial_osrm' && <p className="mt-2 text-[10px] text-amber-700">Partial route estimate — provisional allowance and manual review were required.</p>}{item.route_provider === 'buffer_only' && <p className="mt-2 text-[10px] text-amber-700">Route estimate unavailable — provisional allowance and manual review were required.</p>}{item.latitude != null && item.longitude != null && <a className="mt-2 inline-block text-[10px] font-semibold text-blue-700 hover:underline" href={`https://www.google.com/maps/search/?api=1&query=${item.latitude},${item.longitude}`} target="_blank" rel="noreferrer">Open service pin</a>}</div>)}
           </div>}
         </section>
       </div>
 
       <div className="grid gap-5 xl:grid-cols-2">
-        <form onSubmit={saveSettings} className="space-y-4 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
-          <div className="flex items-center gap-2"><ShieldCheck size={17} className="text-[#cc0000]"/><div><h3 className="text-sm font-bold text-gray-800">Scheduling Rules</h3><p className="text-xs text-gray-500">These values control suggested slots and server-side checks.</p></div></div>
+        <form onSubmit={saveSettings} onInvalid={event => { const panel = event.target.closest?.('details'); if (panel) panel.open = true; }} className="space-y-4 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
+          <div className="flex items-center gap-2"><ShieldCheck size={17} className="text-[#cc0000]"/><div><h3 className="text-sm font-bold text-gray-800">Scheduling Rules</h3><p className="text-xs text-gray-500">Daily capacity is shared across Morning (7 AM–11 AM) and Afternoon (12 PM–6 PM). The service must fit one window; 11 AM–12 PM is unavailable for service.</p></div></div>
           <div className="grid grid-cols-2 gap-3">
-            <label className="text-xs font-medium text-gray-600">Opening time<input name="opening_time" type="time" value={settings.opening_time} onChange={updateSetting} required className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm"/></label>
-            <label className="text-xs font-medium text-gray-600">Closing time<input name="closing_time" type="time" value={settings.closing_time} onChange={updateSetting} required className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm"/></label>
-            <label className="text-xs font-medium text-gray-600">Slot interval (minutes)<input name="slot_interval_minutes" type="number" min="5" max="120" step="5" value={settings.slot_interval_minutes} onChange={updateSetting} required className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm"/></label>
-            <label className="text-xs font-medium text-gray-600">Travel buffer (minutes)<input name="travel_buffer_minutes" type="number" min="0" max="180" value={settings.travel_buffer_minutes} onChange={updateSetting} required className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm"/></label>
+            <label className="text-xs font-medium text-gray-600">Opening time<select name="opening_time" value={String(settings.opening_time).slice(0,5)} onChange={updateSetting} required className="mt-1 w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm">{clockOptions(settings.opening_time).map(t=><option key={t} value={t}>{formatAppointmentTime(t)}</option>)}</select></label>
+            <label className="text-xs font-medium text-gray-600">Closing time<select name="closing_time" value={String(settings.closing_time).slice(0,5)} onChange={updateSetting} required className="mt-1 w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm">{clockOptions(settings.closing_time).map(t=><option key={t} value={t}>{formatAppointmentTime(t)}</option>)}</select></label>
             <label className="col-span-2 text-xs font-medium text-gray-600">Daily appointment capacity (1–10)<input name="daily_capacity" type="number" min="1" max="10" value={settings.daily_capacity} onChange={updateSetting} required className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm"/></label>
           </div>
+          <div className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs text-blue-800"><p className="font-bold">Automatic travel allowance</p><p className="mt-1">{settings.office_latitude!==''&&settings.office_longitude!==''?'Dispatch coordinates saved.':'One-time setup: save the dispatch map coordinates in Advanced settings. Demo routes require dispatch and subscriber location pins.'}</p><p className="mt-1">{settings.routing_provider === 'osrm' ? 'Road travel estimates when available' : 'Buffer-only mode — manual route review required'} · {settings.travel_buffer_minutes} min scheduling buffer. Service durations and travel checks are calculated automatically.</p></div>
+          <details className="rounded-xl border border-gray-200 p-3">
+            <summary className="cursor-pointer text-sm font-semibold text-gray-700">Advanced settings</summary>
+            <div className="mt-3 space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+            <label className="text-xs font-medium text-gray-600">Slot interval (minutes)<input name="slot_interval_minutes" type="number" min="5" max="120" step="5" value={settings.slot_interval_minutes} onChange={updateSetting} required className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm"/></label>
+            <label className="text-xs font-medium text-gray-600">Travel buffer (minutes)<input name="travel_buffer_minutes" type="number" min="0" max="180" value={settings.travel_buffer_minutes} onChange={updateSetting} required className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm"/></label>
+              </div>
           <label className="block text-xs font-medium text-gray-600">Dispatch / office address<input name="office_address" value={settings.office_address} onChange={updateSetting} required maxLength="500" className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm"/></label>
           <div className="grid grid-cols-2 gap-3"><label className="text-xs font-medium text-gray-600">Office latitude (optional)<input name="office_latitude" type="number" step="any" value={settings.office_latitude} onChange={updateSetting} className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm"/></label><label className="text-xs font-medium text-gray-600">Office longitude (optional)<input name="office_longitude" type="number" step="any" value={settings.office_longitude} onChange={updateSetting} className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm"/></label></div>
+          <button type="button" onClick={()=>setShowDispatchMap(v=>!v)} className="text-xs font-semibold text-blue-700 underline">{showDispatchMap?'Hide dispatch map':'Set dispatch location on map'}</button>
+          {showDispatchMap&&<LocationPinPicker value={settings.office_latitude!==''&&settings.office_longitude!==''&&settings.office_latitude!=null&&settings.office_longitude!=null?{latitude:Number(settings.office_latitude),longitude:Number(settings.office_longitude)}:null} onChange={pin=>setSettings(p=>({...p,office_latitude:pin?.latitude??'',office_longitude:pin?.longitude??''}))}/>}
           <label className="block text-xs font-medium text-gray-600">Routing mode<select name="routing_provider" value={settings.routing_provider} onChange={updateSetting} className="mt-1 w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm"><option value="osrm">OSRM route estimates (when available)</option><option value="buffer_only">Travel buffer only</option></select></label>
           <div className="border-t border-gray-100 pt-4"><h4 className="mb-3 text-xs font-bold uppercase tracking-wide text-gray-600">Service durations</h4><div className="grid gap-3 sm:grid-cols-2">{SERVICE_TYPES.map((service) => <label key={service} className="text-xs text-gray-600">{service}<div className="mt-1 flex items-center gap-2"><input type="number" min="15" max="480" step="5" value={durations[service] || DEFAULT_DURATIONS[service]} onChange={(event) => setDurations((previous) => ({ ...previous, [service]: event.target.value }))} className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm"/><span className="text-[10px] text-gray-400">min</span></div></label>)}</div></div>
+            </div>
+          </details>
           <button type="submit" disabled={saving || loading} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#cc0000] px-4 py-3 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-60"><Save size={15}/>{saving ? 'Saving…' : 'Save Scheduling Rules'}</button>
         </form>
 
