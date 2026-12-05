@@ -18,6 +18,7 @@ const {
   buildVerifiedPersonalStatusReply,
   isPrivateStatusQuestion,
 } = require('../services/chatbotGuidedSupport');
+const { getDefenseFaqReply } = require('../services/chatbotDefenseFaq');
 
 function sanitizeContext(context, limit = 8) {
   if (!Array.isArray(context)) return [];
@@ -137,6 +138,20 @@ async function sendChatbotMessage(req, res) {
     });
   }
 
+  // FD-12: deterministic, read-only answers for four previously evaluated FAQs.
+  // Never bypass a quota denial or query / alter personal records.
+  if (req.aiAccess?.reason !== 'quota') {
+    const defenseFaq = getDefenseFaqReply(message);
+    if (defenseFaq) {
+      return res.json({
+        reply: defenseFaq.reply,
+        source: 'built-in-support',
+        quickReplies: defenseFaq.quickReplies,
+        actions: defenseFaq.actions,
+        knowledge: null,
+      });
+    }
+  }
   // An academic demo must remain useful when the optional Gemini integration is
   // deliberately disabled or its shared quota provider is not configured.
   // Never claim that a deterministic reply is AI-generated or verified live data.

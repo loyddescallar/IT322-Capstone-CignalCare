@@ -138,7 +138,7 @@ export default function UserLoadHistory() {
                   filtered.map((request) => (
                     <tr key={request.id} className="border-b border-gray-50 last:border-0 hover:bg-gray-50">
                       <td className="px-4 py-3 font-semibold text-gray-800">{request.plan_name}</td>
-                      <td className="px-4 py-3 font-bold text-[#cc0000]">₱{Number(request.amount || 0).toLocaleString()}</td>
+                      <td className="px-4 py-3 font-bold text-slate-900">₱{Number(request.amount || 0).toLocaleString()}</td>
                       <td className="px-4 py-3 text-gray-600">{request.payment_method}</td>
                       <td className="px-4 py-3">
                         <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${PAYMENT_BADGE[request.payment_status] || PAYMENT_BADGE.manual_review}`}>

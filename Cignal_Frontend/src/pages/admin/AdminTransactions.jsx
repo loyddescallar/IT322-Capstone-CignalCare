@@ -202,7 +202,7 @@ export default function AdminTransactions() {
         { label: 'Total Collected Sales', value: peso(Number(summary.sales || 0) + Number(serviceSummary.revenue || 0)), color: 'text-gray-900' },
         { label: 'Prepaid Load Revenue', value: peso(summary.sales), color: 'text-slate-900' },
         { label: 'Service Payment Revenue', value: peso(serviceSummary.revenue), color: 'text-purple-700' },
-        { label: 'Gross Profit (₱40 / load)', value: peso(summary.grossProfit), color: 'text-green-700' },
+        { label: 'Prepaid Gross Profit (₱40 / load)', value: peso(summary.grossProfit), color: 'text-green-700' },
         { label: 'Completed Transactions', value: Number(summary.transactions || 0) + Number(serviceSummary.transactions || 0), color: 'text-blue-700' },
       ].map(item => <div key={item.label} className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm"><p className="mb-2 text-xs text-gray-500">{item.label}</p><p className={`text-2xl font-bold ${item.color}`}>{(loading || serviceLoading) ? '...' : item.value}</p></div>)}
     </div>

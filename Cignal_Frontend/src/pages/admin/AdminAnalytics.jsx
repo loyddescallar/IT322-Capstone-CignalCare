@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { rowsToSafeCsv } from '../../utils/safeCsv';
+import { rankRevenueContributions } from '../../utils/revenueContributions';
 import {
   ChartNoAxesCombined,
   CheckCircle2,
@@ -76,6 +77,50 @@ function Section({ title, subtitle, children, className = '' }) {
   );
 }
 
+function RankedRevenueTable({ rows = [], totalRevenue = 0, nameKey, nameTitle, basis, note }) {
+  const ranked = rankRevenueContributions(rows, totalRevenue);
+  if (!ranked.length) {
+    return <p className="py-8 text-center text-xs text-slate-400">No completed sales in the selected period.</p>;
+  }
+
+  const leader = ranked[0];
+  const leaderName = String(leader?.[nameKey] || 'Unspecified');
+  return (
+    <div className="space-y-3">
+      <div className="overflow-x-auto rounded-xl border border-slate-100">
+        <table className="w-full min-w-[620px] text-xs">
+          <thead className="bg-slate-50 text-left text-[10px] uppercase tracking-wide text-slate-500">
+            <tr>
+              <th scope="col" className="px-3 py-3">Rank</th>
+              <th scope="col" className="px-3 py-3">{nameTitle}</th>
+              <th scope="col" className="px-3 py-3 text-right">Completed Transactions</th>
+              <th scope="col" className="px-3 py-3 text-right">Collected Revenue</th>
+              <th scope="col" className="px-3 py-3 text-right">Revenue Share</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {ranked.map((row, index) => (
+              <tr key={`${String(row?.[nameKey] || 'Unknown')}-${index}`} className="hover:bg-slate-50">
+                <td className="px-3 py-3 tabular-nums text-slate-500">{index + 1}</td>
+                <td className="px-3 py-3 font-semibold text-slate-800">{String(row?.[nameKey] || 'Unknown')}</td>
+                <td className="px-3 py-3 text-right tabular-nums text-slate-600">{row.count}</td>
+                <td className="px-3 py-3 text-right font-bold tabular-nums text-slate-900">{peso(row.revenue)}</td>
+                <td className="px-3 py-3 text-right font-semibold tabular-nums text-slate-700">{row.share == null ? '—' : `${row.share.toFixed(1)}%`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {leader.share != null && leader.revenue > 0 && (
+        <p className="rounded-xl bg-blue-50 px-3 py-2.5 text-xs text-blue-800">
+          <strong>Largest recorded contributor:</strong> {leaderName} accounts for {leader.share.toFixed(1)}% of {basis} in the selected period.
+        </p>
+      )}
+      <p className="text-[11px] leading-5 text-slate-500">{note} Percentages use the same period and location filters as the sales KPIs; missing locations may appear as Unknown.</p>
+    </div>
+  );
+}
+
 function HorizontalBars({ items, labelKey = 'label', valueKey = 'count', format = (v) => v, tone = '#dc2626' }) {
   const max = Math.max(...items.map((item) => Number(item[valueKey] || 0)), 1);
   if (!items.length) return <p className="py-8 text-center text-xs text-slate-400">No data in this period.</p>;
@@ -148,7 +193,7 @@ export default function AdminAnalytics() {
       ['Total Collected Sales (PHP)', k.totalRevenue || 0],
       ['Prepaid Revenue (PHP)', k.prepaidRevenue || 0],
       ['Service Revenue (PHP)', k.serviceRevenue || 0],
-      ['Gross Profit (PHP)', k.grossProfit || 0],
+      ['Prepaid Gross Profit (PHP)', k.grossProfit || 0],
       ['Completed Transactions (All)', k.totalTransactions || 0],
       ['Completed Service Payments', k.serviceTransactions || 0],
       ['Admin-Processed Prepaid Loads', k.posTransactions || 0],
@@ -369,10 +414,10 @@ export default function AdminAnalytics() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Metric icon={Store} label="Collected Sales" value={peso(k.totalRevenue)} sub="Prepaid loads + service payments" tone="blue" />
             <Metric icon={Store} label="Prepaid Revenue" value={peso(k.prepaidRevenue)} sub={`${k.prepaidTransactions || 0} prepaid loads`} tone="blue" />
-            <Metric icon={Wrench} label="Service Revenue" value={peso(k.serviceRevenue)} sub={`${k.serviceTransactions || 0} service payments (revenue, not profit)`} tone="green" />
+            <Metric icon={Wrench} label="Service Revenue" value={peso(k.serviceRevenue)} sub={`${k.serviceTransactions || 0} service payments (revenue, not profit)`} tone="violet" />
             <Metric icon={ChartNoAxesCombined} label="Transactions" value={k.totalTransactions || 0} sub={`${k.posTransactions || 0} admin-processed loads · ${k.onlineTransactions || 0} online · ${k.serviceTransactions || 0} service`} tone="blue" />
             <Metric icon={MapPin} label="Locations" value={(data?.salesByLocation || []).length} sub="Locations with completed prepaid or service sales" tone="green" />
-            <Metric icon={Store} label="Gross Profit" value={peso(k.grossProfit)} sub="₱40 per completed load" tone="amber" />
+            <Metric icon={Store} label="Prepaid Gross Profit" value={peso(k.grossProfit)} sub="₱40 per completed load" tone="green" />
           </div>
           <div className="grid gap-4 xl:grid-cols-2">
             <Section title="Collected Sales Trend" subtitle="Completed prepaid loads and actually collected service payments.">
@@ -388,8 +433,15 @@ export default function AdminAnalytics() {
                 </ResponsiveContainer>
               </div>
             </Section>
-            <Section title="Revenue by Location" subtitle="Compare completed prepaid and collected service revenue by subscriber location.">
-              <HorizontalBars items={data?.salesByLocation || []} labelKey="location" valueKey="revenue" format={peso} tone="#2563eb" />
+            <Section title="Revenue by Location" subtitle="Ranked contribution of recorded subscriber locations to completed prepaid and collected service revenue.">
+              <RankedRevenueTable
+                rows={data?.salesByLocation || []}
+                totalRevenue={k.totalRevenue}
+                nameKey="location"
+                nameTitle="Subscriber Location"
+                basis="total collected sales"
+                note="Revenue is grouped by the subscriber's recorded location, not necessarily the physical place where payment was received."
+              />
             </Section>
             <Section title="Sales Channel Mix" subtitle="Completed admin-processed and PayMongo prepaid loads plus collected service payments.">
               <div className="space-y-3">
@@ -401,16 +453,15 @@ export default function AdminAnalytics() {
                 ))}
               </div>
             </Section>
-            <Section title="Top-Selling Plans / Products" subtitle="Ranked by revenue from completed admin-processed and PayMongo prepaid loads." className="xl:col-span-2">
-              <div className="grid gap-3 lg:grid-cols-2">
-                <HorizontalBars items={data?.salesByPlan || []} valueKey="revenue" format={peso} tone="#2563eb" />
-                <div className="overflow-x-auto rounded-xl border border-slate-100">
-                  <table className="min-w-[620px] text-xs">
-                    <thead className="bg-slate-50 text-left text-[10px] uppercase tracking-wide text-slate-400"><tr><th className="px-3 py-2.5">Plan / Product</th><th className="px-3 py-2.5">Transactions</th><th className="px-3 py-2.5">Sales</th></tr></thead>
-                    <tbody className="divide-y divide-slate-100">{(data?.salesByPlan || []).slice(0, 8).map((row) => <tr key={row.label}><td className="px-3 py-3 font-semibold text-slate-700">{row.label}</td><td className="px-3 py-3 text-slate-500">{row.count}</td><td className="px-3 py-3 font-bold text-slate-800">{peso(row.revenue)}</td></tr>)}</tbody>
-                  </table>
-                </div>
-              </div>
+            <Section title="Top-Selling Prepaid Plans" subtitle="Ranked contributions from completed admin-processed and PayMongo prepaid loads." className="xl:col-span-2">
+              <RankedRevenueTable
+                rows={data?.salesByPlan || []}
+                totalRevenue={k.prepaidRevenue}
+                nameKey="label"
+                nameTitle="Prepaid Plan"
+                basis="completed prepaid revenue"
+                note="Plan revenue shares exclude collected technician-service payments."
+              />
             </Section>
           </div>
         </div>

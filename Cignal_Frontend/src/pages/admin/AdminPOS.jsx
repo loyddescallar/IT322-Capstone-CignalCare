@@ -234,7 +234,7 @@ export default function AdminPOS() {
         {[
           { label: 'Prepaid + Service Collections', value: loading ? '...' : `₱${(summary.sales + Number(serviceSummary.revenue || 0)).toLocaleString()}`, color: 'text-gray-800' },
           { label: 'Service Revenue', value: loading ? '...' : `₱${Number(serviceSummary.revenue || 0).toLocaleString()}`, color: 'text-purple-700' },
-          { label: 'Gross Profit', value: loading ? '...' : `₱${summary.grossProfit.toLocaleString()}`, color: 'text-green-600' },
+          { label: 'Prepaid Gross Profit', value: loading ? '...' : `₱${summary.grossProfit.toLocaleString()}`, color: 'text-green-600' },
           { label: 'Transactions', value: loading ? '...' : summary.transactions + Number(serviceSummary.transactions || 0), color: 'text-blue-600' },
           { label: 'Available Plans', value: loading ? '...' : plans.length, color: 'text-[#cc0000]' },
         ].map((stat) => (
@@ -337,7 +337,7 @@ export default function AdminPOS() {
                     className={`rounded-xl border p-2.5 text-left transition-colors ${plan?.id === item.id ? 'border-[#cc0000] bg-red-50' : 'border-gray-200 hover:border-red-300'}`}
                   >
                     <p className="text-xs font-bold text-gray-800">{item.plan_name}</p>
-                    <p className="text-xs font-semibold text-[#cc0000]">₱{Number(item.amount).toLocaleString()}</p>
+                    <p className="text-xs font-semibold text-slate-900">₱{Number(item.amount).toLocaleString()}</p>
                     <p className="text-xs text-gray-400">30 days · {item.hd_channels}HD/{item.sd_channels}SD</p>
                   </button>
                 ))}

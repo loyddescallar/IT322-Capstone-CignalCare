@@ -768,7 +768,7 @@ export default function AdminCustomerProfile() {
             sub: `${transactions.length} transaction${
               transactions.length === 1 ? '' : 's'
             }`,
-            color: 'text-[#cc0000]',
+            color: 'text-slate-900',
             icon: <CreditCard size={13} className="text-[#cc0000]" />,
           },
           {
