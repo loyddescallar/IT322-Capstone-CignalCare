@@ -47,6 +47,9 @@ const allowAnyOrigin = !isProduction && configuredOrigins.length === 0;
 
 app.use(
   cors({
+    // Required for the optional, HttpOnly admin trusted-device cookie.
+    // The origin policy below still restricts production callers.
+    credentials: true,
     origin(origin, callback) {
       // Browser-less tools and same-origin requests may not send Origin.
       const normalizedOrigin = String(origin || '').replace(/\/$/, '');

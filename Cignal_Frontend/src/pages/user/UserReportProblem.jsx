@@ -4,6 +4,7 @@ import { CheckCircle2, Clock3, Flag, Image as ImageIcon, MessageSquareText, Shie
 import UserPageShell from '../../components/UserPageShell';
 import ticketApi from '../../api/ticketApi';
 import { validateChatAttachment } from '../../utils/chatUtils';
+import { normalizePhilippineMobile, samePhilippineMobile } from '../../utils/philippineMobile';
 import { REPORT_GROUPS, RECEIVER_MODELS, RECEIVER_CODES, CONTACT_METHODS,
   questionsFor, findGroupFromPrefill, findIssueFromPrefill, getGroup, getIssue } from '../../data/reportProblemCatalog';
 
@@ -26,8 +27,9 @@ export default function UserReportProblem() {
   const [answers,setAnswers]=useState({});
   const [receiverModel,setReceiverModel]=useState('Not sure / I do not know');
   const [receiverCode,setReceiverCode]=useState('No code shown');
+  const [showAltContact,setShowAltContact]=useState(false);
   const [contact,setContact]=useState({
-    phone:user.phone || user.recovery_phone || '', alternativePhone:'', email:user.email || '',
+    phone:normalizePhilippineMobile(user.phone) || normalizePhilippineMobile(user.recovery_phone) || '', alternativePhone:'', email:user.email || '',
     preferredMethod:'chat', smsOptIn:false,emailOptIn:false,
   });
   const [attachedPhoto,setAttachedPhoto]=useState(prefill.prefillScreenPhotoFile || null);
@@ -51,6 +53,9 @@ export default function UserReportProblem() {
   const handleSubmit=async(event)=>{
     event.preventDefault();
     if(!subject.trim()) {setError('Subject is required.');return;}
+    if(contact.phone.trim() && !normalizePhilippineMobile(contact.phone)) {setError('Use 09XXXXXXXXX or +639XXXXXXXXX for the mobile number.');return;}
+    if(contact.alternativePhone.trim() && !normalizePhilippineMobile(contact.alternativePhone)) {setError('Use 09XXXXXXXXX or +639XXXXXXXXX for the alternative mobile number.');return;}
+    if(samePhilippineMobile(contact.phone, contact.alternativePhone)) {setError('Alternative mobile number must be different from the primary mobile number.');return;}
     if(attachedPhoto) {const photoError=validateChatAttachment(attachedPhoto);if(photoError){setError(photoError);return;}}
     setLoading(true);setError('');
     let ticketId=createdTicketId;
@@ -158,14 +163,19 @@ export default function UserReportProblem() {
           <div className="border-t border-slate-100"/>
           <section className="space-y-4">
             <h2 className="flex items-center gap-2 text-base font-bold text-slate-900"><PhoneCall size={17}/>3. Contact and follow-up preferences</h2>
-            <p className="text-xs text-slate-500">This information is for this support ticket only and does not change your account profile. SMS/email alerts require an already verified destination.</p>
+            <p className="text-xs text-slate-500">Confirm or update your contact details for this ticket. This does not change your account profile. SMS/email alerts require an already verified destination.</p>
             <div className="grid gap-4 md:grid-cols-2">
               <label className="space-y-2"><span className="text-xs font-semibold text-slate-600">Mobile Number (Optional)</span>
                 <input className={inputStyle} type="tel" inputMode="tel" value={contact.phone} maxLength={32} onChange={e=>updateContact('phone',e.target.value)} placeholder="09XXXXXXXXX" disabled={Boolean(createdTicketId)}/>
               </label>
+              <div className="space-y-2">
+                {showAltContact && (
               <label className="space-y-2"><span className="text-xs font-semibold text-slate-600">Alternative Mobile Number (Optional)</span>
                 <input className={inputStyle} type="tel" inputMode="tel" maxLength={32} value={contact.alternativePhone} onChange={e=>updateContact('alternativePhone',e.target.value)} placeholder="09XXXXXXXXX" disabled={Boolean(createdTicketId)}/>
               </label>
+                )}
+                <button type="button" disabled={Boolean(createdTicketId)} onClick={() => { if (showAltContact) updateContact('alternativePhone',''); setShowAltContact(v => !v); }} className="text-xs font-semibold text-[#cc0000] hover:underline disabled:opacity-60">{showAltContact ? 'Remove alternative number' : '+ Add alternative number (optional)'}</button>
+              </div>
               <label className="space-y-2"><span className="text-xs font-semibold text-slate-600">Email Address (Optional)</span>
                 <input className={inputStyle} type="email" maxLength={254} value={contact.email} onChange={e=>updateContact('email',e.target.value)} placeholder="name@email.com" disabled={Boolean(createdTicketId)}/>
               </label>

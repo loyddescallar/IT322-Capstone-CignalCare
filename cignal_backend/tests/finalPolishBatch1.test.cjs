@@ -113,6 +113,7 @@ test('Incomplete local ticket schema produces actionable HTTP 503, not a mislead
 test('Technician request is successful even if optional incident association fails', async () => {
   let inserts = 0;
   const ctrl = harness('controllers/technicianController.js', {
+    '../utils/technicianScheduling': require('../utils/technicianScheduling'),
     '../models/technicianModel': { createRequest: async () => {inserts++;return 107;} },
     '../models/userModel': { findByAccountIdOrCca: async () => ({id:12,accountNumber:'123',accountName:'Test',address:'Balayan',location:'Balayan'}) },
     '../models/notificationModel': notifications,

@@ -235,7 +235,7 @@ async function addLoad(req, res) {
     // Using the unique prepaid_transactions.reference_no column avoids a migration.
     const referenceNo = posReferenceFromKey(req.headers['idempotency-key']);
     if (!referenceNo) {
-      return res.status(400).json({ error: 'A valid Idempotency-Key UUID header is required for POS transactions.' });
+      return res.status(400).json({ error: 'A valid Idempotency-Key UUID header is required for prepaid load transactions.' });
     }
 
     const customer =

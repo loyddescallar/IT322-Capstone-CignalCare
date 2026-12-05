@@ -46,6 +46,9 @@ test('premium Excel export creates a real branded 5-tab xlsx with correct financ
   assert.equal(home.getCell('D16').value,1);
   assert.equal(home.getCell('A1').fill.fgColor.argb,'FFCC0000');
   assert.equal(home.getImages().length,1,'Executive sheet must embed the sales/support chart');
+  const revenue=wb.getWorksheet('REVENUE & SALES');
+  assert.equal(revenue.getCell('A13').value,'Admin-Processed Prepaid Loads');
+  assert.equal(revenue.getCell('A18').value,'Admin-Processed Prepaid Loads');
   const subs=wb.getWorksheet('SUBSCRIBER INSIGHTS');
   assert.equal(subs.getCell('B6').dataValidation.type,'list');
   assert.equal(subs.getCell('B13').value.result,1);

@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import loadAdminApi from '../../api/loadAdminApi';
+import { sortChannelsByName } from '../../utils/channelSorting';
 import {
   CHANNEL_CATEGORIES,
   channelsToText,
@@ -180,11 +181,13 @@ export default function AdminPlans() {
     }
   }
 
-  const modalChannels = selectedPlan
-    ? channelCat === 'All'
-      ? selectedPlan.channelData || []
-      : (selectedPlan.channelData || []).filter((channel) => channel.category === channelCat)
-    : [];
+  const modalChannels = sortChannelsByName(
+    selectedPlan
+      ? channelCat === 'All'
+        ? selectedPlan.channelData || []
+        : (selectedPlan.channelData || []).filter((channel) => channel.category === channelCat)
+      : []
+  );
 
   const modalCategories = selectedPlan
     ? ['All', ...new Set((selectedPlan.channelData || []).map((channel) => channel.category || 'Others'))]
@@ -260,7 +263,7 @@ export default function AdminPlans() {
                   <div>
                     <p className="text-sm font-bold text-gray-800">{plan.plan_name}</p>
                     <p className="mt-0.5 font-mono text-[10px] text-gray-400">{plan.plan_code}</p>
-                    <p className="mt-1 text-lg font-bold text-[#cc0000]">{formatPeso(plan.amount)}</p>
+                    <p className="mt-1 text-lg font-bold text-slate-900">{formatPeso(plan.amount)}</p>
                   </div>
 
                   <span

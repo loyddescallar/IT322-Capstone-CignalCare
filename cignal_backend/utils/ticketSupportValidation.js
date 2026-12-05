@@ -27,7 +27,9 @@ function bad(message) { const error = new Error(message); error.statusCode = 400
 function text(value,max=200) { return String(value??'').trim().slice(0,max); }
 function validOptionalPhone(value, label) {
  const t=text(value,32); if (!t) return '';
- const normalized=normalizePhilippinePhone(t);
+ const cleaned=t.replace(/[\s()-]/g, '');
+ if (!/^(09\d{9}|\+639\d{9})$/.test(cleaned)) throw bad(`${label} must be a valid Philippine mobile number.`);
+ const normalized=normalizePhilippinePhone(cleaned);
  if (!normalized) throw bad(`${label} must be a valid Philippine mobile number.`);
  return normalized;
 }
@@ -40,13 +42,15 @@ function normalizeSupportDetails(raw) {
  diagnostics = Object.fromEntries(Object.entries(diagnostics).slice(0,12).map(([k,v])=>[text(k,40),text(v,160)]));
  const email=text(raw.email,254).toLowerCase();
  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw bad('Invalid contact email.');
- const preferredMethod=text(raw.preferredMethod,12)||'chat';
- if (!METHODS.has(preferredMethod)) throw bad('Invalid preferred contact method.');
- return {
+  const preferredMethod=text(raw.preferredMethod,12)||'chat';
+  if (!METHODS.has(preferredMethod)) throw bad('Invalid preferred contact method.');
+  const phone=validOptionalPhone(raw.phone,'Mobile number');
+  const alternativePhone=validOptionalPhone(raw.alternativePhone,'Alternative mobile number');
+  if (phone && alternativePhone && phone === alternativePhone) throw bad('Alternative mobile number must be different from the primary mobile number.');
+  return {
    group, issueCode, issueLabel:GROUP_ISSUES[group][issueCode], legacyCategory:LEGACY_CATEGORIES[group], diagnostics:JSON.stringify(diagnostics),
    receiverModel:text(raw.receiverModel,100), receiverCode:text(raw.receiverCode,40),
-   phone:validOptionalPhone(raw.phone,'Mobile number'),
-   alternativePhone:validOptionalPhone(raw.alternativePhone,'Alternative mobile number'),
+    phone, alternativePhone,
    email, preferredMethod, smsOptIn:raw.smsOptIn === true, emailOptIn:raw.emailOptIn === true,
  };
 }

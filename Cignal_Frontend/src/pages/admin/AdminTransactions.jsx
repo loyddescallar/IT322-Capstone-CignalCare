@@ -200,9 +200,9 @@ export default function AdminTransactions() {
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
       {[
         { label: 'Total Collected Sales', value: peso(Number(summary.sales || 0) + Number(serviceSummary.revenue || 0)), color: 'text-gray-900' },
-        { label: 'Prepaid Load Revenue', value: peso(summary.sales), color: 'text-red-700' },
+        { label: 'Prepaid Load Revenue', value: peso(summary.sales), color: 'text-slate-900' },
         { label: 'Service Payment Revenue', value: peso(serviceSummary.revenue), color: 'text-purple-700' },
-        { label: 'Gross Profit (₱40 / load)', value: peso(summary.grossProfit), color: 'text-green-700' },
+        { label: 'Prepaid Gross Profit (₱40 / load)', value: peso(summary.grossProfit), color: 'text-green-700' },
         { label: 'Completed Transactions', value: Number(summary.transactions || 0) + Number(serviceSummary.transactions || 0), color: 'text-blue-700' },
       ].map(item => <div key={item.label} className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm"><p className="mb-2 text-xs text-gray-500">{item.label}</p><p className={`text-2xl font-bold ${item.color}`}>{(loading || serviceLoading) ? '...' : item.value}</p></div>)}
     </div>
@@ -217,7 +217,7 @@ export default function AdminTransactions() {
             <td className="px-3 py-2"><button className="font-semibold text-gray-800 hover:text-red-700 hover:underline" onClick={() => navigateToSubscriber(tx.account_number)}>{tx.account_name || '—'}</button></td>
             <td className="px-3 py-2 font-mono">{tx.account_number || '—'}</td>
             <td className="px-3 py-2">{tx.plan_name || '—'}</td>
-            <td className="px-3 py-2 font-bold text-red-700">{peso(tx.amount)}</td>
+            <td className="px-3 py-2 font-bold text-slate-900">{peso(tx.amount)}</td>
             <td className="px-3 py-2 font-semibold text-green-700">₱40.00</td>
             <td className="px-3 py-2">{tx.payment_method || '—'}</td>
             <td className="px-3 py-2">{tx.processed_by || '—'}</td>

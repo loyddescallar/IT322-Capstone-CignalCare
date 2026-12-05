@@ -217,7 +217,7 @@ export default function AdminLoadRequests() {
                       </td>
                       <td className="px-3 py-2 font-mono text-gray-600">{request.account_number}</td>
                       <td className="px-3 py-2 text-gray-600">{request.plan_name}</td>
-                      <td className="px-3 py-2 font-bold text-[#cc0000]">₱{Number(request.amount || 0).toLocaleString()}</td>
+                      <td className="px-3 py-2 font-bold text-slate-900">₱{Number(request.amount || 0).toLocaleString()}</td>
                       <td className="px-3 py-2 text-gray-500">{request.payment_method}</td>
                       <td className="px-3 py-2">
                         <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${PAYMENT_BADGE[paymentStatus] || PAYMENT_BADGE.manual_review}`}>

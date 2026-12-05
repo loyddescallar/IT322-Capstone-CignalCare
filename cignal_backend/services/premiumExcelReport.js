@@ -295,10 +295,10 @@ async function buildPremiumExcelReport(payload, subscribers = [], createdAt = ne
 
   rowHeader(sales,6,1,12,'COLLECTED REVENUE  /  SELECTED REPORT PERIOD');
   tableHeader(sales,7,['METRIC','AMOUNT / COUNT']);
-  const fin=[['Collected Sales (PHP)',num(k.totalRevenue)],['Prepaid Sales (PHP)',num(k.prepaidRevenue)],['Service Sales (PHP)',num(k.serviceRevenue)],['Prepaid Gross Profit (PHP)',num(k.grossProfit)],['Completed Transactions',num(k.totalTransactions)],['POS Transactions',num(k.posTransactions)],['Online PayMongo Transactions',num(k.onlineTransactions)]];
+  const fin=[['Collected Sales (PHP)',num(k.totalRevenue)],['Prepaid Sales (PHP)',num(k.prepaidRevenue)],['Service Sales (PHP)',num(k.serviceRevenue)],['Prepaid Gross Profit (PHP)',num(k.grossProfit)],['Completed Transactions',num(k.totalTransactions)],['Admin-Processed Prepaid Loads',num(k.posTransactions)],['Online PayMongo Transactions',num(k.onlineTransactions)]];
   fin.forEach((r,i)=>{tableBody(sales,8+i,r);if(i<=3)sales.getCell(8+i,2).numFmt=MONEY;});
   rowHeader(sales,16,1,5,'SALES BY CHANNEL');rowHeader(sales,16,7,12,'SALES BY LOCATION');
-  const ch=(payload?.salesByChannel||[]).map(x=>[x.channel,num(x.count),num(x.revenue)]);
+  const ch=(payload?.salesByChannel||[]).map(x=>[x.channel === 'POS' ? 'Admin-Processed Prepaid Loads' : x.channel,num(x.count),num(x.revenue)]);
   const selloc=(payload?.salesByLocation||[]).map(x=>[x.location,num(x.count),num(x.revenue)]);
   addSheetTable(sales,17,['CHANNEL','TRANSACTIONS','COLLECTED PHP'],ch,1);
   addSheetTable(sales,17,['LOCATION','TRANSACTIONS','COLLECTED PHP'],selloc,7);

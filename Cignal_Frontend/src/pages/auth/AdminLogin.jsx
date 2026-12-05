@@ -65,6 +65,8 @@ export default function AdminLogin() {
   const [twoFactorMethods, setTwoFactorMethods] = useState([]);
   const [twoFactorMethod, setTwoFactorMethod] = useState('totp');
   const [otpSent, setOtpSent] = useState(false);
+  const [trustDevice, setTrustDevice] = useState(false);
+  const [trustedDeviceAvailable, setTrustedDeviceAvailable] = useState(false);
   const [totpCode, setTotpCode] = useState('');
 
   const [legacyUsername, setLegacyUsername] = useState('admin');
@@ -102,7 +104,14 @@ export default function AdminLogin() {
     event.preventDefault();
     run(async () => {
       const response = await authApi.adminLogin({ username: username.trim(), password });
+      if (response.data?.trustedDevice && response.data?.token) {
+        saveAdminSession(response.data);
+        navigate('/admin-dashboard');
+        return;
+      }
       if (!response.data?.requiresTwoFactor) throw new Error('Two-factor verification was not started.');
+      setTrustDevice(false);
+      setTrustedDeviceAvailable(response.data.trustedDeviceAvailable === true);
       const methods = Array.isArray(response.data?.methods) ? response.data.methods : [{ id: 'totp', label: 'Authenticator App' }];
       const preferred = methods.find((item) => item.id === 'email') || methods.find((item) => item.id === 'sms') || methods[0];
       setChallengeToken(response.data.challengeToken);
@@ -127,7 +136,7 @@ export default function AdminLogin() {
   const handleTwoFactor = (event) => {
     event.preventDefault();
     run(async () => {
-      const response = await authApi.adminVerifyTwoFactor({ challengeToken, method: twoFactorMethod, code: totpCode });
+      const response = await authApi.adminVerifyTwoFactor({ challengeToken, method: twoFactorMethod, code: totpCode, trustDevice: trustedDeviceAvailable && trustDevice });
       saveAdminSession(response.data);
       navigate('/admin-dashboard');
     });
@@ -263,6 +272,15 @@ export default function AdminLogin() {
                   );
                 })}
               </div>
+
+              {trustedDeviceAvailable && (
+                <label className="flex items-start gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-xs leading-5 text-white/75">
+                  <input type="checkbox" checked={trustDevice} onChange={(event) => setTrustDevice(event.target.checked)} className="mt-1" />
+                  <span><strong className="text-white">Trust this device for 14 days</strong><br />Password will still be required. Do not select this on a shared computer.</span>
+                </label>
+              )}
+
+              {!trustedDeviceAvailable && <p className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-xs leading-5 text-white/65">Trusted-device verification is not available for this login. Continue with your verification code. Contact the system administrator if device trust should be enabled.</p>}
 
               {twoFactorMethod === 'totp' ? (
                 <>
