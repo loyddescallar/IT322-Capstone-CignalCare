@@ -429,9 +429,11 @@ async function getAdminAnalytics(req, res) {
       issue_label: issueLabel(ticket),
     }));
     const candidates = incidentRows.filter((incident) => incident.status === 'candidate');
-    const hotspot = Object.values(locationMap).sort(
-      (a, b) => b.supportPer100 - a.supportPer100
-    )[0] || null;
+    const hotspot = Object.values(locationMap)
+      .filter(
+        (item) => !locationFilter || item.location === normLoc(locationFilter)
+      )
+      .sort((a, b) => b.supportPer100 - a.supportPer100)[0] || null;
     const topIssue = topIssues[0] || null;
     const insights = [];
 
